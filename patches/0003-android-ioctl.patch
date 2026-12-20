@@ -1,5 +1,5 @@
 diff --git a/crates/yserver-render/src/kms/vk/dri3.rs b/crates/yserver-render/src/kms/vk/dri3.rs
-index e74ed3f..4011a69 100644
+index e74ed3f98fa082b9ec29bdcbfa79792c8a582daa..4011a69c9d867d2a70f27672e413a46913722ba8 100644
 --- a/crates/yserver-render/src/kms/vk/dri3.rs
 +++ b/crates/yserver-render/src/kms/vk/dri3.rs
 @@ -550,9 +550,9 @@ struct DmaBufExportSyncFile {

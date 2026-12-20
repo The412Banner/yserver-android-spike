@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index db50886..24c2bbc 100644
+index 023df2df94f7aeee76e9c06a1c18e9aa43af511d..4a5eb3f7be8d6d6989b9e1b7688e3c4d3edc7e9e 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -729,6 +729,13 @@ pub(super) fn select_present_domain(
+@@ -747,6 +747,13 @@ pub(super) fn select_present_domain(
  /// another and the client gets one buffer back per MSC — a mailbox client
  /// is held to the cap too, as Bannerlator's Java X server holds it by
  /// delaying IdleNotify. Off: the target as computed.
@@ -16,7 +16,7 @@ index db50886..24c2bbc 100644
  fn frame_cap_target(window: u32, eff: u64) -> u64 {
      if crate::frame_cap::cap_mhz() == 0 {
          return eff;
-@@ -1144,7 +1151,7 @@ pub(super) fn execute_present_pixmap_copy(
+@@ -1167,7 +1174,7 @@ pub(super) fn execute_present_pixmap_copy(
                  rect.height,
              )?;
          }

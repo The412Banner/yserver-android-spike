@@ -1,6 +1,6 @@
 diff --git a/crates/yserver-core/src/bannerlator.rs b/crates/yserver-core/src/bannerlator.rs
 new file mode 100644
-index 0000000..fdc42db
+index 0000000000000000000000000000000000000000..fdc42dbf762f6aec03533e6fae36096c2202abbb
 --- /dev/null
 +++ b/crates/yserver-core/src/bannerlator.rs
 @@ -0,0 +1,100 @@
@@ -105,10 +105,10 @@ index 0000000..fdc42db
 +    });
 +}
 diff --git a/crates/yserver-core/src/core_loop/process_request.rs b/crates/yserver-core/src/core_loop/process_request.rs
-index 8d66deb..938bdce 100644
+index 270f2a44d5527f1e30adccdd388a7b59ace3358c..0cf9b08e18255223fc74624df062921cb54b2fc5 100644
 --- a/crates/yserver-core/src/core_loop/process_request.rs
 +++ b/crates/yserver-core/src/core_loop/process_request.rs
-@@ -437,6 +437,12 @@ pub fn process_request(
+@@ -479,6 +479,12 @@ fn process_request_inner(
              header.opcode,
          );
      }
@@ -122,10 +122,10 @@ index 8d66deb..938bdce 100644
          // ── server scheduling grab ──
          36 => handle_grab_server(state, client_id, sequence),
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index 24c2bbc..65c1a50 100644
+index 4a5eb3f7be8d6d6989b9e1b7688e3c4d3edc7e9e..32ffa52d0963cf5686f63760e9cb082bf293ad6f 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -1022,6 +1022,7 @@ pub(super) fn execute_present_pixmap_copy(
+@@ -1041,6 +1041,7 @@ pub(super) fn execute_present_pixmap_copy(
          ),
      };
  
@@ -134,7 +134,7 @@ index 24c2bbc..65c1a50 100644
          state
              .atoms
 diff --git a/crates/yserver-core/src/core_loop/process_request/xshm.rs b/crates/yserver-core/src/core_loop/process_request/xshm.rs
-index 3c7286b..408faeb 100644
+index 3c7286bd6fe8ac8de4c7bf38c5e35d8274e8a0f4..408faeba5cef14b9f661ac8d40cccdd1b31957c7 100644
 --- a/crates/yserver-core/src/core_loop/process_request/xshm.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/xshm.rs
 @@ -318,6 +318,10 @@ pub(super) fn handle_mit_shm_request(
@@ -149,7 +149,7 @@ index 3c7286b..408faeb 100644
          }
          shm::GET_IMAGE => {
 diff --git a/crates/yserver-core/src/lib.rs b/crates/yserver-core/src/lib.rs
-index dcc1882..a16cd79 100644
+index dcc1882cf1409868096dcf44c4696517e47e90c7..a16cd79269d2010d2f9c3658453caf54309fb0ce 100644
 --- a/crates/yserver-core/src/lib.rs
 +++ b/crates/yserver-core/src/lib.rs
 @@ -1,4 +1,5 @@
@@ -159,7 +159,7 @@ index dcc1882..a16cd79 100644
  #[cfg(unix)]
  pub mod anon_shm;
 diff --git a/crates/yserver-core/src/resources/pixmap_props.rs b/crates/yserver-core/src/resources/pixmap_props.rs
-index 665b124..b4f307f 100644
+index 665b12476b8d31d82da196d16f2aba0009b5844f..b4f307f8411f59567ae2e05a6b7cb380311bd824 100644
 --- a/crates/yserver-core/src/resources/pixmap_props.rs
 +++ b/crates/yserver-core/src/resources/pixmap_props.rs
 @@ -166,6 +166,14 @@ impl ResourceTable {
@@ -178,7 +178,7 @@ index 665b124..b4f307f 100644
              // ParentRelative: inherit the parent's background; the
              // tile stays aligned to the PARENT's origin, so this
 diff --git a/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs b/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
-index cb3a560..e57b5c1 100644
+index 824c3bc2c67b3f13effd09e70badf78eb85af8d0..9c04b78138d8486246427eb0d8c75780a1262790 100644
 --- a/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
 +++ b/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
 @@ -477,25 +477,25 @@ impl Platform for PlatformBackend {
@@ -232,7 +232,7 @@ index cb3a560..e57b5c1 100644
          composed
      }
  
-@@ -1069,60 +1069,3 @@ impl KmsBackend {
+@@ -1074,60 +1074,3 @@ impl KmsBackend {
      }
  }
  
@@ -294,10 +294,10 @@ index cb3a560..e57b5c1 100644
 -    }
 -}
 diff --git a/crates/yserver/src/kms/render/backend/portable/compose.rs b/crates/yserver/src/kms/render/backend/portable/compose.rs
-index 02ec988..12e5f2f 100644
+index b871480b50647cb1261321369fe5c1f05562329e..a283bf0a3478b7397df3500e2695820acb734804 100644
 --- a/crates/yserver/src/kms/render/backend/portable/compose.rs
 +++ b/crates/yserver/src/kms/render/backend/portable/compose.rs
-@@ -177,13 +177,19 @@ impl<P: Platform> XBackend<P> {
+@@ -179,13 +179,19 @@ impl<P: Platform> XBackend<P> {
          // (project_reclamation_starvation_leak). poll_retired only frees
          // ops whose fence has signaled and is a cheap no-op on an empty
          // queue, so running it every iteration costs nothing at idle.
@@ -317,7 +317,7 @@ index 02ec988..12e5f2f 100644
          // Diagnostic: drive the 1Hz telemetry emit from here too,
          // publishing the live `submitted`-queue depth. maybe_emit()
          // self-gates to 1Hz and is a no-op below threshold, but running
-@@ -193,7 +199,9 @@ impl<P: Platform> XBackend<P> {
+@@ -195,7 +201,9 @@ impl<P: Platform> XBackend<P> {
          // watching (project_reclamation_starvation_leak). Without this,
          // the only other maybe_emit caller is on the compose path, which
          // is gated off when dark, so telemetry went silent in the window.
@@ -328,10 +328,10 @@ index 02ec988..12e5f2f 100644
  
      /// Submit recorded drawing before its damage is exposed.
 diff --git a/crates/yserver/src/lib.rs b/crates/yserver/src/lib.rs
-index 4b7fa50..e912428 100644
+index 5cc140d4aea1f75cae55d864f45d846f660171fa..2aeceaf4b18ad2a9e5f8b33d4902cc5fa38978b9 100644
 --- a/crates/yserver/src/lib.rs
 +++ b/crates/yserver/src/lib.rs
-@@ -25,6 +25,7 @@ pub mod settings;
+@@ -27,6 +27,7 @@ pub mod settings;
  // clipboard); elsewhere the window half is unused.
  #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
  pub(crate) mod surface;
@@ -340,7 +340,7 @@ index 4b7fa50..e912428 100644
  #[cfg(kms)]
  mod vt;
 diff --git a/crates/yserver/src/rootless/ahb.rs b/crates/yserver/src/rootless/ahb.rs
-index bf5ff57..ae68f3e 100644
+index bf5ff57c03ccb3e6e66a196943296c642ea2a530..ae68f3eff0036c6432933e6a0ff9cd5644f9f31b 100644
 --- a/crates/yserver/src/rootless/ahb.rs
 +++ b/crates/yserver/src/rootless/ahb.rs
 @@ -162,7 +162,9 @@ impl AhbState {
@@ -388,7 +388,7 @@ index bf5ff57..ae68f3e 100644
      }
  
 diff --git a/crates/yserver/src/rootless/mod.rs b/crates/yserver/src/rootless/mod.rs
-index 377155d..0932047 100644
+index 377155df15341804b686063ce9a05e4bae406050..093204799f9711c5e92dc7e496465b8718b6bb9a 100644
 --- a/crates/yserver/src/rootless/mod.rs
 +++ b/crates/yserver/src/rootless/mod.rs
 @@ -267,14 +267,18 @@ impl Presenter {
@@ -412,7 +412,7 @@ index 377155d..0932047 100644
          #[cfg(not(test))]
 diff --git a/crates/yserver/src/tick_timing.rs b/crates/yserver/src/tick_timing.rs
 new file mode 100644
-index 0000000..0369a88
+index 0000000000000000000000000000000000000000..0369a88e4c9200c8ae57fbc9013aeb11bfecad6f
 --- /dev/null
 +++ b/crates/yserver/src/tick_timing.rs
 @@ -0,0 +1,62 @@

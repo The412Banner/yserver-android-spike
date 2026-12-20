@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index 8f2ad80..0c2150e 100644
+index f971be596afc409f48d655c2cc84cec615018e52..546693e549e2e94f604615d1db6838902c5761bc 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -734,6 +734,16 @@ pub(super) fn effective_present_target_raw(
+@@ -752,6 +752,16 @@ pub(super) fn effective_present_target_raw(
      if domain.raw_msc == 0 {
          return None;
      }

@@ -1,6 +1,8 @@
---- a/crates/yserver-render/src/kms/vk/ahb.rs	2026-11-10 21:59:11.927997222 -0500
-+++ b/crates/yserver-render/src/kms/vk/ahb.rs	2026-11-10 21:59:11.935997222 -0500
-@@ -16,6 +16,12 @@
+diff --git a/crates/yserver-render/src/kms/vk/ahb.rs b/crates/yserver-render/src/kms/vk/ahb.rs
+index 947666a60abb005d6537323893e2a6091c1751c7..0d335508dee408395c55d5041e5940ff8f688ee7 100644
+--- a/crates/yserver-render/src/kms/vk/ahb.rs
++++ b/crates/yserver-render/src/kms/vk/ahb.rs
+@@ -16,6 +16,12 @@ pub const AHB_SOCKET_MODIFIER: u64 = 1255;
  pub const USAGE_GPU_SAMPLED_IMAGE: u64 = 1 << 8;
  /// `AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER` (`GPU_COLOR_OUTPUT`).
  pub const USAGE_GPU_FRAMEBUFFER: u64 = 1 << 9;
@@ -13,7 +15,7 @@
  
  /// How long the server waits for the handle once the request has arrived.
  const RECV_TIMEOUT_MS: libc::c_int = 1000;
-@@ -42,6 +48,58 @@
+@@ -42,6 +48,58 @@ unsafe extern "C" {
      ) -> libc::c_int;
      fn AHardwareBuffer_describe(buffer: *const libc::c_void, out_desc: *mut AhbDesc);
      fn AHardwareBuffer_release(buffer: *mut libc::c_void);
@@ -72,7 +74,7 @@
  }
  
  /// One reference to an `AHardwareBuffer`, released on drop.
-@@ -62,6 +120,39 @@
+@@ -62,6 +120,39 @@ impl Ahb {
          unsafe { AHardwareBuffer_describe(self.0.as_ptr(), &raw mut desc) };
          desc
      }

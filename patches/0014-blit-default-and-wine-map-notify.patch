@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/windows.rs b/crates/yserver-core/src/core_loop/process_request/windows.rs
-index 919a152..017c95a 100644
+index 61b788ff47a4a21e7e745b6f43aba47d83e3d842..ccf4ec48c75b1bd8374098fb9389565d2849aff5 100644
 --- a/crates/yserver-core/src/core_loop/process_request/windows.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/windows.rs
-@@ -2645,6 +2645,52 @@ pub(super) fn handle_query_tree(
+@@ -2750,6 +2750,52 @@ pub(super) fn handle_query_tree(
      Ok(write_to_client(client, client_id, &buf))
  }
  
@@ -55,7 +55,7 @@ index 919a152..017c95a 100644
  pub(super) fn handle_map_window(
      state: &mut ServerState,
      backend: &mut dyn Backend,
-@@ -2714,6 +2760,7 @@ pub(super) fn handle_map_window(
+@@ -2819,6 +2865,7 @@ pub(super) fn handle_map_window(
          );
          return Ok(RequestOutcome::Handled);
      }
@@ -64,7 +64,7 @@ index 919a152..017c95a 100644
      // SubstructureRedirect on the parent: forward MapRequest to the
      // first subscriber that isn't the requester (the WM), and skip
 diff --git a/crates/yserver-render/src/kms/render/engine/emit.rs b/crates/yserver-render/src/kms/render/engine/emit.rs
-index b0763e5..5183f4a 100644
+index b0763e56b23cb10447e52e7c703eb4a927f8035e..5183f4a58bd7d3cb66328437cb17ea64b5695372 100644
 --- a/crates/yserver-render/src/kms/render/engine/emit.rs
 +++ b/crates/yserver-render/src/kms/render/engine/emit.rs
 @@ -544,12 +544,15 @@ fn emit_recorded_copy_area_into_cb(

@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/windows.rs b/crates/yserver-core/src/core_loop/process_request/windows.rs
-index 5e82350..76648c0 100644
+index 4153e317f29a9dae91a26b8b15c2975080e81a94..1aedb49f838dc3010cba04d9c802b525efe63109 100644
 --- a/crates/yserver-core/src/core_loop/process_request/windows.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/windows.rs
-@@ -92,7 +92,9 @@ pub(crate) fn send_window_exposures(
+@@ -95,7 +95,9 @@ pub(crate) fn send_window_exposures(
      if region.is_empty() {
          return;
      }

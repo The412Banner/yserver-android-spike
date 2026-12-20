@@ -1,5 +1,5 @@
 diff --git a/crates/yserver/src/rootless/ahb.rs b/crates/yserver/src/rootless/ahb.rs
-index ee28394..05efc56 100644
+index ee28394e14338cdff22663c91f157f782c040fd2..05efc56b24d5be2059939aa0757c14555f8550b7 100644
 --- a/crates/yserver/src/rootless/ahb.rs
 +++ b/crates/yserver/src/rootless/ahb.rs
 @@ -24,6 +24,9 @@ use crate::kms::{

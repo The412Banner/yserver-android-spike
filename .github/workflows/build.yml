@@ -65,9 +65,6 @@ jobs:
           git -C yserver fetch -q --depth 1 https://github.com/joske/yserver.git "$SHA"
           git -C yserver checkout -q FETCH_HEAD
           test "$(git -C yserver rev-parse HEAD)" = "$SHA"
-          # Upstream PR #349 (SetZero, commit in PR349_COMMIT): the rootless Wayland host. It no longer
-          # merges cleanly on this yserver commit (one conflict in core_loop/process_request/selection.rs),
-          # so the merged and resolved result is patches/0000-pr349-merged-on-upstream.patch.
           for p in patches/*.patch; do git -C yserver apply --verbose "../$p"; done
 
       - name: libxkbcommon (static, Android)
@@ -85,7 +82,7 @@ jobs:
             ~/.cargo/git/db
             yserver/target
             client/target
-          key: ys-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('YSERVER_COMMIT', 'PR349_COMMIT', 'patches/**', 'client/Cargo.lock') }}
+          key: ys-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('YSERVER_COMMIT', 'patches/**', 'client/Cargo.lock') }}
           restore-keys: ys-${{ env.RUST_TOOLCHAIN }}-
 
       - name: Compile
@@ -116,7 +113,7 @@ jobs:
           cp client/target/aarch64-linux-android/release/ahbprobe pkg/
           cp -r /usr/share/X11/xkb/. pkg/xkb/
           cp scripts/run-test.sh pkg/
-          echo "yserver $(cat YSERVER_COMMIT) + PR349 $(cat PR349_COMMIT), spike ${GITHUB_SHA}" > pkg/VERSION
+          echo "yserver $(cat YSERVER_COMMIT), spike ${GITHUB_SHA}" > pkg/VERSION
           "$NDK_BIN/llvm-readelf" -d pkg/yserver | grep NEEDED
           "$NDK_BIN/llvm-readelf" -d pkg/xprobe | grep NEEDED
           ls -la pkg

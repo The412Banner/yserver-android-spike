@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index f3f9bc6..aed70c4 100644
+index 67936c005afc2ee27059e132655b8acd691d1741..10c5d7a7b7957789fd03293a6ec11425b20fc242 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -318,11 +318,28 @@ pub(super) fn supersede_covered_pending_presents(
+@@ -336,11 +336,28 @@ pub(super) fn supersede_covered_pending_presents(
          return;
      };
      if !backend.present_supersedes_same_msc() {

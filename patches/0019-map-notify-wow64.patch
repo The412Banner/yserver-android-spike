@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/windows.rs b/crates/yserver-core/src/core_loop/process_request/windows.rs
-index 622e0b7..5e82350 100644
+index ce44d16f4c84eb58469cc091684964edadc87ccc..4153e317f29a9dae91a26b8b15c2975080e81a94 100644
 --- a/crates/yserver-core/src/core_loop/process_request/windows.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/windows.rs
-@@ -2704,10 +2704,16 @@ fn notify_wine_window_map(state: &ServerState, window: ResourceId) {
+@@ -2809,10 +2809,16 @@ fn notify_wine_window_map(state: &ServerState, window: ResourceId) {
              String::from_utf8_lossy(class).replace(char::is_whitespace, "_")
          })
          .unwrap_or_default();

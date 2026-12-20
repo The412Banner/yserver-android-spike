@@ -1,5 +1,5 @@
 diff --git a/crates/yserver/src/rootless/present_clock.rs b/crates/yserver/src/rootless/present_clock.rs
-index af970c1..e6b60c0 100644
+index af970c1597fcca983b757e89c264d0e8fa80eb7b..e6b60c0de24ccf03a361cb01c4f02fa73aa3ff88 100644
 --- a/crates/yserver/src/rootless/present_clock.rs
 +++ b/crates/yserver/src/rootless/present_clock.rs
 @@ -129,9 +129,25 @@ impl PresentClock {

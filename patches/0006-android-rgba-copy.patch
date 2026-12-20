@@ -1,5 +1,5 @@
 diff --git a/crates/yserver-render/src/kms/render/engine/emit.rs b/crates/yserver-render/src/kms/render/engine/emit.rs
-index b44a4de..2d75333 100644
+index b44a4deb8deaba8dee9ae33916da4e41bbd115fe..2d7533305d887be1f4992d85d30d9f4c89f55d83 100644
 --- a/crates/yserver-render/src/kms/render/engine/emit.rs
 +++ b/crates/yserver-render/src/kms/render/engine/emit.rs
 @@ -457,6 +457,11 @@ fn emit_recorded_copy_area_into_cb(
@@ -107,7 +107,7 @@ index b44a4de..2d75333 100644
  /// graphics draw that copies `sample_view` → dst gated by `mask_view`'s R8
  /// coverage. NO snapshot refresh here — the snapshot is brought up to date by a
 diff --git a/crates/yserver-render/src/kms/render/engine/fill_copy.rs b/crates/yserver-render/src/kms/render/engine/fill_copy.rs
-index d462a88..55841eb 100644
+index d462a883b9e56051aa2eec6069e3f6c49660f47c..55841ebbd32147f87ce51658556ae5e8b3b2af5b 100644
 --- a/crates/yserver-render/src/kms/render/engine/fill_copy.rs
 +++ b/crates/yserver-render/src/kms/render/engine/fill_copy.rs
 @@ -519,7 +519,14 @@ impl RenderEngine {
@@ -135,7 +135,7 @@ index d462a88..55841eb 100644
              dst_extent,
              src_image,
 diff --git a/crates/yserver-render/src/kms/render/frame_builder.rs b/crates/yserver-render/src/kms/render/frame_builder.rs
-index ab6bb01..8fe7f57 100644
+index ab6bb018c2c02dda88b9f841b4e826b7b57f07d3..8fe7f577ae71310aeae7722e95fb6b0ede9596ee 100644
 --- a/crates/yserver-render/src/kms/render/frame_builder.rs
 +++ b/crates/yserver-render/src/kms/render/frame_builder.rs
 @@ -774,6 +774,9 @@ pub(crate) struct RecordedCopyArea {

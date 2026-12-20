@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index cfe6868..c4920dd 100644
+index 19801330766a16c6f5164ba1a7607a9159c51757..ae1361be023017cfa6e23342b72202bd5243d31f 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -1600,6 +1600,7 @@ dependencies = [
+@@ -1545,6 +1545,7 @@ dependencies = [
   "udev",
   "wayland-client",
   "wayland-protocols",
@@ -11,10 +11,10 @@ index cfe6868..c4920dd 100644
   "xkbcommon",
   "yserver-core",
 diff --git a/crates/yserver/Cargo.toml b/crates/yserver/Cargo.toml
-index dd7765b..9039480 100644
+index 96d75bf6d5ac8da9b7e9126cb614a2991775975c..e5f0921bd1dfa249b6f766d9843b18611a55180e 100644
 --- a/crates/yserver/Cargo.toml
 +++ b/crates/yserver/Cargo.toml
-@@ -66,6 +66,8 @@ udev.workspace = true
+@@ -67,6 +67,8 @@ udev.workspace = true
  # `system` libwayland one), and the protocols beyond the core it speaks.
  wayland-client = { version = "0.31.15", optional = true }
  wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"], optional = true }
@@ -23,7 +23,7 @@ index dd7765b..9039480 100644
  
  # The AppKit window shell (`src/macos/`).
  [target.'cfg(target_os = "macos")'.dependencies]
-@@ -114,7 +116,7 @@ xdmcp = ["tcp-transport", "yserver-core/xdmcp"]
+@@ -120,7 +122,7 @@ xit = ["yserver-core/xit"]
  # `xdg_toplevel` of the compositor `WAYLAND_DISPLAY` names, under
  # `--rootless`. Off by default, so a build that does not ask
  # for it pulls in no Wayland crates. Linux only.
@@ -34,7 +34,7 @@ index dd7765b..9039480 100644
  workspace = true
 diff --git a/crates/yserver/protocols/banner-ahb-v1.xml b/crates/yserver/protocols/banner-ahb-v1.xml
 new file mode 100644
-index 0000000..8e802e0
+index 0000000000000000000000000000000000000000..8e802e0a0dda440ccdc425ec932b51e05d031081
 --- /dev/null
 +++ b/crates/yserver/protocols/banner-ahb-v1.xml
 @@ -0,0 +1,135 @@
@@ -175,7 +175,7 @@ index 0000000..8e802e0
 +</protocol>
 diff --git a/crates/yserver/src/rootless/ahb.rs b/crates/yserver/src/rootless/ahb.rs
 new file mode 100644
-index 0000000..ee28394
+index 0000000000000000000000000000000000000000..ee28394e14338cdff22663c91f157f782c040fd2
 --- /dev/null
 +++ b/crates/yserver/src/rootless/ahb.rs
 @@ -0,0 +1,414 @@
@@ -594,10 +594,10 @@ index 0000000..ee28394
 +    }
 +}
 diff --git a/crates/yserver/src/rootless/display.rs b/crates/yserver/src/rootless/display.rs
-index 26e7745..9be924d 100644
+index ca0775c2077076e315a84829d54d57bdd690b772..64dca07aa453ce0e027ce57500ba3a7513e700da 100644
 --- a/crates/yserver/src/rootless/display.rs
 +++ b/crates/yserver/src/rootless/display.rs
-@@ -218,6 +218,11 @@ impl RootlessHost for PresenterHandle {
+@@ -222,6 +222,11 @@ impl RootlessHost for PresenterHandle {
          self.0.borrow_mut().submit_dmabuf(frame);
      }
  
@@ -610,7 +610,7 @@ index 26e7745..9be924d 100644
          self.0.borrow_mut().first_frame(id);
      }
 diff --git a/crates/yserver/src/rootless/host.rs b/crates/yserver/src/rootless/host.rs
-index 6ad2aff..c6343d5 100644
+index 6ad2aff639655b880c9536cfe3c087c886f03481..c6343d54dfd6f52b14dd2f056b7533cff8e6e6a2 100644
 --- a/crates/yserver/src/rootless/host.rs
 +++ b/crates/yserver/src/rootless/host.rs
 @@ -24,6 +24,31 @@ pub(crate) enum HandoffKind {
@@ -669,7 +669,7 @@ index 6ad2aff..c6343d5 100644
      fn first_frame(&mut self, id: ToplevelId);
      /// Lifecycle, after the presenter applied the batch.
 diff --git a/crates/yserver/src/rootless/mod.rs b/crates/yserver/src/rootless/mod.rs
-index 1e13f41..377155d 100644
+index 1e13f4174e06e359fdee6e42252ea9971b554647..377155df15341804b686063ce9a05e4bae406050 100644
 --- a/crates/yserver/src/rootless/mod.rs
 +++ b/crates/yserver/src/rootless/mod.rs
 @@ -7,6 +7,8 @@
@@ -785,10 +785,10 @@ index 1e13f41..377155d 100644
              if wants {
                  return Some(now);
 diff --git a/crates/yserver/src/wayland/client.rs b/crates/yserver/src/wayland/client.rs
-index c30d733..caab765 100644
+index 2da74ae49fc5a73c3cba44b79dcdb8a390884c5c..e7ae0f548b2f00da79e12000e9634d7b2b2be49b 100644
 --- a/crates/yserver/src/wayland/client.rs
 +++ b/crates/yserver/src/wayland/client.rs
-@@ -62,6 +62,10 @@ use wayland_protocols::{
+@@ -63,6 +63,10 @@ use wayland_protocols::{
              zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1,
              zwp_relative_pointer_v1::{self, ZwpRelativePointerV1},
          },
@@ -798,8 +798,8 @@ index c30d733..caab765 100644
 +        },
      },
      xdg::{
-         shell::client::{
-@@ -88,6 +92,38 @@ const WM_BASE: u32 = 3;
+         decoration::zv1::client::{
+@@ -93,6 +97,38 @@ const WM_BASE: u32 = 3;
  const OUTPUT: u32 = 4;
  const XDG_OUTPUT: u32 = 3;
  
@@ -838,7 +838,7 @@ index c30d733..caab765 100644
  /// `wl_shm`'s formats the host draws in.
  const ARGB8888: wl_shm::Format = wl_shm::Format::Argb8888;
  const XRGB8888: wl_shm::Format = wl_shm::Format::Xrgb8888;
-@@ -280,6 +316,12 @@ pub(super) enum Event {
+@@ -287,6 +323,12 @@ pub(super) enum Event {
          locked: bool,
      },
      Clipboard(ClipboardEvent),
@@ -851,7 +851,7 @@ index c30d733..caab765 100644
  }
  
  /// What a `wl_surface` of the host's is.
-@@ -295,6 +337,12 @@ enum BufferData {
+@@ -302,6 +344,12 @@ enum BufferData {
      /// One of a window's `wl_shm` buffers.
      Window(SurfaceId),
      Cursor,
@@ -864,7 +864,7 @@ index c30d733..caab765 100644
  }
  
  /// Memory shared with the compositor: a memfd, mapped.
-@@ -478,6 +526,8 @@ struct Surface {
+@@ -488,6 +536,8 @@ struct Surface {
      role: Role,
      configured: Option<(u32, u32)>,
      slots: Vec<Slot>,
@@ -873,16 +873,16 @@ index c30d733..caab765 100644
  }
  
  /// A cursor the host drew: a surface of the seat's own and the one buffer
-@@ -584,6 +634,8 @@ pub(super) struct State {
+@@ -594,6 +644,8 @@ pub(super) struct State {
      globals: Vec<Global>,
      compositor: Option<WlCompositor>,
      shm: Option<WlShm>,
 +    dmabuf: Option<ZwpLinuxDmabufV1>,
 +    banner_ahb: Option<BannerAhbV1>,
      wm_base: Option<XdgWmBase>,
+     decorations: Option<ZxdgDecorationManagerV1>,
      cursor_shape: Option<WpCursorShapeManagerV1>,
-     xdg_outputs: Option<ZxdgOutputManagerV1>,
-@@ -834,6 +886,7 @@ impl Client {
+@@ -952,6 +1004,7 @@ impl Client {
                  },
                  configured: None,
                  slots: Vec::new(),
@@ -890,7 +890,7 @@ index c30d733..caab765 100644
              },
          );
          Ok(id)
-@@ -887,6 +940,7 @@ impl Client {
+@@ -1005,6 +1058,7 @@ impl Client {
                  },
                  configured: None,
                  slots: Vec::new(),
@@ -898,7 +898,7 @@ index c30d733..caab765 100644
              },
          );
          Ok(())
-@@ -1015,6 +1069,9 @@ impl Client {
+@@ -1169,6 +1223,9 @@ impl Client {
          for slot in state.slots {
              slot.destroy();
          }
@@ -908,7 +908,7 @@ index c30d733..caab765 100644
          state.surface.destroy();
          if self.state.seat.pointer_focus == Some(surface) {
              self.state.seat.pointer_focus = None;
-@@ -1114,6 +1171,86 @@ impl Client {
+@@ -1268,6 +1325,86 @@ impl Client {
  
      /// Ask for an [`Event::Frame`] when the compositor next wants a frame
      /// of the surface, and commit what was attached with it.
@@ -995,7 +995,7 @@ index c30d733..caab765 100644
      pub(super) fn commit_frame(&self, surface: SurfaceId) {
          let Some(state) = self.state.surfaces.get(&surface) else {
              return;
-@@ -1531,6 +1668,12 @@ impl Dispatch<WlRegistry, ()> for State {
+@@ -1685,6 +1822,12 @@ impl Dispatch<WlRegistry, ()> for State {
                      "wl_shm" if state.shm.is_none() => {
                          state.shm = Some(registry.bind(name, 1, qh, ()));
                      }
@@ -1008,7 +1008,7 @@ index c30d733..caab765 100644
                      "wl_seat" if state.seat.seat.is_none() => {
                          state.seat.seat = Some(registry.bind(name, version.min(SEAT), qh, ()));
                      }
-@@ -1981,6 +2124,47 @@ impl Dispatch<WlCallback, SurfaceId> for State {
+@@ -2138,6 +2281,47 @@ impl Dispatch<WlCallback, SurfaceId> for State {
      }
  }
  
@@ -1056,7 +1056,7 @@ index c30d733..caab765 100644
  impl Dispatch<WlBuffer, BufferData> for State {
      fn event(
          state: &mut Self,
-@@ -2004,6 +2188,15 @@ impl Dispatch<WlBuffer, BufferData> for State {
+@@ -2161,6 +2345,15 @@ impl Dispatch<WlBuffer, BufferData> for State {
                  }
              }
              BufferData::Cursor => {}
@@ -1073,10 +1073,10 @@ index c30d733..caab765 100644
      }
  }
 diff --git a/crates/yserver/src/wayland/mod.rs b/crates/yserver/src/wayland/mod.rs
-index aef0608..e6417ec 100644
+index dc83b27852ab05845862e9ba183279e829cd2213..abe63ae1d6ab619bc346963a2df7518539bca370 100644
 --- a/crates/yserver/src/wayland/mod.rs
 +++ b/crates/yserver/src/wayland/mod.rs
-@@ -228,6 +228,18 @@ impl WaylandHost {
+@@ -232,6 +232,18 @@ impl WaylandHost {
                      self.work.frame(FrameEvent::Ready { id });
                  }
              }
@@ -1095,7 +1095,7 @@ index aef0608..e6417ec 100644
              Event::Configure {
                  surface,
                  width,
-@@ -638,9 +650,66 @@ fn activation_granted(request: WmRequest, keyboard_on: Option<ToplevelId>, id: T
+@@ -645,9 +657,66 @@ fn activation_granted(request: WmRequest, keyboard_on: Option<ToplevelId>, id: T
  
  impl RootlessHost for WaylandHost {
      fn handoff(&self, _id: ToplevelId, _depth: u8) -> HandoffKind {

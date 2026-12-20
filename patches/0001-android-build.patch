@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index b9427b7..0ee23ac 100644
+index 70213b98aa029552ff4db7b932f16fbc83b2692e..19801330766a16c6f5164ba1a7607a9159c51757 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -1502,6 +1502,7 @@ dependencies = [
+@@ -1526,6 +1526,7 @@ dependencies = [
   "flate2",
   "fontconfig",
   "freetype-rs",
@@ -11,7 +11,7 @@ index b9427b7..0ee23ac 100644
   "input",
   "libc",
 diff --git a/crates/yserver-core/src/anon_shm.rs b/crates/yserver-core/src/anon_shm.rs
-index e406f7c..6417ac3 100644
+index e406f7c8322b821b2c3b4ff689096035ad48c21e..6417ac3eee98472b9f49ca5dc01efac38581a5d7 100644
 --- a/crates/yserver-core/src/anon_shm.rs
 +++ b/crates/yserver-core/src/anon_shm.rs
 @@ -21,7 +21,17 @@ pub fn create_anon_shm(name: &CStr) -> io::Result<OwnedFd> {
@@ -49,11 +49,11 @@ index e406f7c..6417ac3 100644
  fn set_cloexec(fd: &OwnedFd) -> io::Result<()> {
      use std::os::fd::AsRawFd;
      let raw = fd.as_raw_fd();
-diff --git a/crates/yserver-core/src/server.rs b/crates/yserver-core/src/server.rs
-index 2a65d45..c61eb27 100644
---- a/crates/yserver-core/src/server.rs
-+++ b/crates/yserver-core/src/server.rs
-@@ -3081,7 +3081,7 @@ pub struct PresentEventSelection {
+diff --git a/crates/yserver-core/src/server/mit_shm.rs b/crates/yserver-core/src/server/mit_shm.rs
+index c10ee075ca027d3be1b341611ebb2aa093b02f19..23dd996b56c69f68bc66ddb9df54bf93c5992284 100644
+--- a/crates/yserver-core/src/server/mit_shm.rs
++++ b/crates/yserver-core/src/server/mit_shm.rs
+@@ -5,7 +5,7 @@ use yserver_protocol::x11::ClientId;
  /// `<sys/shm.h>`'s `SHM_RDONLY`, which the libc crate omits for OpenBSD.
  #[cfg(target_os = "openbsd")]
  const SHM_RDONLY: libc::c_int = 0o10000;
@@ -62,7 +62,7 @@ index 2a65d45..c61eb27 100644
  const SHM_RDONLY: libc::c_int = libc::SHM_RDONLY;
  
  /// A shared memory segment attached via MIT-SHM. Owns the lifetime of both
-@@ -3167,6 +3167,16 @@ impl MitShmSegment {
+@@ -91,6 +91,16 @@ impl MitShmSegment {
      /// `shmget(2)`. Returns an error when the kernel rejects `shmat` (most
      /// commonly because the client and server live in different IPC
      /// namespaces).
@@ -79,7 +79,7 @@ index 2a65d45..c61eb27 100644
      pub fn from_shmid(owner: ClientId, shmid: u32, read_only: bool) -> std::io::Result<Self> {
          let flags = if read_only { SHM_RDONLY } else { 0 };
          // SAFETY: shmat is fine to call with arbitrary user-provided shmid;
-@@ -3237,6 +3247,7 @@ impl Drop for MitShmSegment {
+@@ -161,6 +171,7 @@ impl Drop for MitShmSegment {
                      libc::close(fd);
                  }
                  MitShmBacking::Sysv => {
@@ -88,10 +88,10 @@ index 2a65d45..c61eb27 100644
                  }
              }
 diff --git a/crates/yserver/Cargo.toml b/crates/yserver/Cargo.toml
-index 0c88394..7f56fe8 100644
+index a10311775e777af59a6a3ba0c10dc635121ed22b..2076b5d3b7a3885437496f69f0d3b1604e2f21e9 100644
 --- a/crates/yserver/Cargo.toml
 +++ b/crates/yserver/Cargo.toml
-@@ -48,6 +48,9 @@ nix.workspace = true
+@@ -45,6 +45,9 @@ nix.workspace = true
  [target.'cfg(not(windows))'.dependencies]
  fontconfig = "0.11"
  
@@ -102,10 +102,10 @@ index 0c88394..7f56fe8 100644
  [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))'.dependencies]
  drm.workspace = true
 diff --git a/crates/yserver/src/lib.rs b/crates/yserver/src/lib.rs
-index f919d1a..b1685f1 100644
+index 96ebf744f1e6345d48ba26fd6190a270bcc9b270..e67f0745229ca0ef437d36f993b2581539595d9d 100644
 --- a/crates/yserver/src/lib.rs
 +++ b/crates/yserver/src/lib.rs
-@@ -45,9 +45,9 @@ use std::{fs, path::PathBuf};
+@@ -51,9 +51,9 @@ use std::{fs, path::PathBuf};
  
  #[cfg(unix)]
  use nix::sys::signal::{SigSet, Signal};
@@ -117,7 +117,7 @@ index f919d1a..b1685f1 100644
  use nix::sys::signalfd::SignalFd;
  
  #[cfg(unix)]
-@@ -1095,7 +1095,7 @@ fn spawn_signal_thread(
+@@ -1164,7 +1164,7 @@ fn spawn_signal_thread(
          .name("yserver-signalfd".into())
          .spawn(move || {
              let signal_fd = signal_fd;
@@ -126,7 +126,7 @@ index f919d1a..b1685f1 100644
              loop {
                  match signal_fd.read_signal() {
                      Ok(Some(siginfo)) => {
-@@ -1216,7 +1216,7 @@ fn build_kms_backend(
+@@ -1293,7 +1293,7 @@ fn build_kms_backend(
  /// SIGINT/SIGTERM and anything else still map to `Shutdown` under every
  /// policy. SIGUSR1/SIGUSR2 never reach here — the signalfd loops handle
  /// the VT handshake before calling this.
@@ -135,7 +135,7 @@ index f919d1a..b1685f1 100644
  fn signal_action(signo: i32, policy: ResetPolicy) -> (Message, &'static str) {
      if signo == nix::libc::SIGHUP && policy != ResetPolicy::NoReset {
          return (Message::ResetRequested, "a server reset");
-@@ -1283,17 +1283,17 @@ fn spawn_signal_thread(
+@@ -1357,7 +1357,7 @@ fn spawn_signal_thread(
  }
  
  /// What the signal thread reads signals from.
@@ -144,11 +144,23 @@ index f919d1a..b1685f1 100644
  type SignalSource = SignalFd;
  #[cfg(kqueue)]
  type SignalSource = nix::sys::event::Kqueue;
- 
+@@ -1365,7 +1365,7 @@ type SignalSource = nix::sys::event::Kqueue;
+ /// `SIGRTMIN+3` requests the drawable dump the Ctrl+Alt+F12 hotkey does
+ /// (`kill -RTMIN+3 $(pidof yserver)`), for sessions where a client reacts to
+ /// the modifiers.
 -#[cfg(target_os = "linux")]
 +#[cfg(any(target_os = "linux", target_os = "android"))]
  fn drawable_dump_signal() -> i32 {
      nix::libc::SIGRTMIN() + 3
+ }
+@@ -1373,12 +1373,12 @@ fn drawable_dump_signal() -> i32 {
+ /// `SIGRTMIN+2` requests the scanout-only dump the Ctrl+Alt+Enter hotkey
+ /// does (`kill -RTMIN+2 $(pidof yserver)`): what is on screen, cheaply
+ /// enough to capture repeatedly from a script.
+-#[cfg(target_os = "linux")]
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ fn scanout_dump_signal() -> i32 {
+     nix::libc::SIGRTMIN() + 2
  }
  
 -#[cfg(target_os = "linux")]
@@ -156,7 +168,7 @@ index f919d1a..b1685f1 100644
  fn block_termination_signals() -> io::Result<SignalFd> {
      let mask = signalfd_mask();
      sigprocmask(SigmaskHow::SIG_BLOCK, Some(&mask), None)
-@@ -1302,7 +1302,7 @@ fn block_termination_signals() -> io::Result<SignalFd> {
+@@ -1387,7 +1387,7 @@ fn block_termination_signals() -> io::Result<SignalFd> {
  }
  
  /// The signals the signalfd thread consumes; all are blocked process-wide.
@@ -166,10 +178,10 @@ index f919d1a..b1685f1 100644
      let mut mask = SigSet::empty();
      mask.add(Signal::SIGINT);
 diff --git a/crates/yserver/src/surface/server.rs b/crates/yserver/src/surface/server.rs
-index 8bd1be8..3b296d1 100644
+index 6f16d3a838abcba0928364074bbca615197564be..d75d2a252cc1b3c342de6df66182ef3f31d9349c 100644
 --- a/crates/yserver/src/surface/server.rs
 +++ b/crates/yserver/src/surface/server.rs
-@@ -366,7 +366,8 @@ fn bind_display(
+@@ -386,7 +386,8 @@ fn bind_display(
      Option<launch::LockGuard>,
      PathBuf,
  )> {
@@ -179,7 +191,7 @@ index 8bd1be8..3b296d1 100644
      fs::create_dir_all(&socket_dir).map_err(|e| {
          io::Error::new(
              e.kind(),
-@@ -376,7 +377,7 @@ fn bind_display(
+@@ -396,7 +397,7 @@ fn bind_display(
      let (display, listener, lock_guard, socket_path) = match launch::resolve(opts) {
          launch::Resolution::Explicit { display, lock } => {
              let guard = if lock {
@@ -188,7 +200,7 @@ index 8bd1be8..3b296d1 100644
              } else {
                  None
              };
-@@ -389,7 +390,7 @@ fn bind_display(
+@@ -409,7 +410,7 @@ fn bind_display(
          }
          launch::Resolution::FirstFree { first } => {
              let (display, guard, listener, socket_path) =

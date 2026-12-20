@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/windows.rs b/crates/yserver-core/src/core_loop/process_request/windows.rs
-index 017c95a..622e0b7 100644
+index ccf4ec48c75b1bd8374098fb9389565d2849aff5..ce44d16f4c84eb58469cc091684964edadc87ccc 100644
 --- a/crates/yserver-core/src/core_loop/process_request/windows.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/windows.rs
-@@ -2653,6 +2653,26 @@ fn notify_wine_window_map(state: &ServerState, window: ResourceId) {
+@@ -2758,6 +2758,26 @@ fn notify_wine_window_map(state: &ServerState, window: ResourceId) {
      let Some(hwnd_atom) = state.atoms.id_for("_NET_WM_HWND") else {
          return;
      };

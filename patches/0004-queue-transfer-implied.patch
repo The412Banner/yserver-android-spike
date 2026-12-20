@@ -1,5 +1,5 @@
 diff --git a/crates/yserver-render/src/kms/vk/device.rs b/crates/yserver-render/src/kms/vk/device.rs
-index 2e146a3..c0fc92f 100644
+index 2e146a34f8a2b468da37f0e6e0bf0787e432a1a2..c0fc92f870866c086d7270d7ba93166644efa423 100644
 --- a/crates/yserver-render/src/kms/vk/device.rs
 +++ b/crates/yserver-render/src/kms/vk/device.rs
 @@ -1707,9 +1707,15 @@ fn pick_graphics_queue_family_from_properties(

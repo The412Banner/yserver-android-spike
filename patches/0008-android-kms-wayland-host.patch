@@ -1,5 +1,5 @@
 diff --git a/crates/yserver/Cargo.toml b/crates/yserver/Cargo.toml
-index 57947858..ca403c4f 100644
+index 9dc7753823304ce3e693277ab444202ce398a383..96d75bf6d5ac8da9b7e9126cb614a2991775975c 100644
 --- a/crates/yserver/Cargo.toml
 +++ b/crates/yserver/Cargo.toml
 @@ -49,7 +49,7 @@ fontconfig = "0.11"
@@ -21,7 +21,7 @@ index 57947858..ca403c4f 100644
  # wayland-client on its own Rust implementation of the wire (not the
  # `system` libwayland one), and the protocols beyond the core it speaks.
 diff --git a/crates/yserver/build.rs b/crates/yserver/build.rs
-index f3a16f0f..c9fc65d4 100644
+index f3a16f0f8ad8a0a2fd73d5ad97d62a352a53cfca..c9fc65d4ad27cd7aed1f11a87c7ee5ca5ff3a60e 100644
 --- a/crates/yserver/build.rs
 +++ b/crates/yserver/build.rs
 @@ -16,12 +16,12 @@ fn main() {
@@ -50,7 +50,7 @@ index f3a16f0f..c9fc65d4 100644
      // The `xkbcommon` crate links `-lxkbcommon` without a search path, and
      // neither Homebrew's lib dir (macOS) nor vcpkg's (Windows) is on the
 diff --git a/crates/yserver/src/drm/page_flip.rs b/crates/yserver/src/drm/page_flip.rs
-index 712a3310..5e827075 100644
+index 712a33107251f73d5baff6d7333e1a52f553cc4f..5e8270751be77cbe6fa20ddae5dbbffb85ff1099 100644
 --- a/crates/yserver/src/drm/page_flip.rs
 +++ b/crates/yserver/src/drm/page_flip.rs
 @@ -25,9 +25,9 @@ use crate::drm::{
@@ -66,7 +66,7 @@ index 712a3310..5e827075 100644
  
  // ── DRM_IOCTL_CRTC_QUEUE_SEQUENCE plumbing ──────────────────────
 diff --git a/crates/yserver/src/kms/console.rs b/crates/yserver/src/kms/console.rs
-index 06daadcf..7827f7e3 100644
+index 06daadcf3191ae8f7720bad6f869cedcc8e9a1d7..7827f7e312cac97ea681bffced2b738f429554ff 100644
 --- a/crates/yserver/src/kms/console.rs
 +++ b/crates/yserver/src/kms/console.rs
 @@ -33,7 +33,7 @@ use nix::sys::termios::{
@@ -79,7 +79,7 @@ index 06daadcf..7827f7e3 100644
  mod os;
  #[cfg(target_os = "openbsd")]
 diff --git a/crates/yserver/src/kms/console/linux.rs b/crates/yserver/src/kms/console/linux.rs
-index 196ac1d2..69319ea3 100644
+index 196ac1d27648f068ae033686fdb01c077f280a49..69319ea3468cdfb46b852c2b3b6d2b47c5f1e348 100644
 --- a/crates/yserver/src/kms/console/linux.rs
 +++ b/crates/yserver/src/kms/console/linux.rs
 @@ -5,7 +5,10 @@ use std::io;
@@ -94,7 +94,7 @@ index 196ac1d2..69319ea3 100644
  pub(super) const VT_ACTIVATE: IoctlReq = 0x5606;
  pub(super) const VT_SETMODE: IoctlReq = 0x5602;
 diff --git a/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs b/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
-index 4d45d845..03ca4c35 100644
+index 4d45d845e919e0108dfa61462fcda79b282bd1e1..03ca4c359775d6c4211b81ee4891a4b5a71382fe 100644
 --- a/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
 +++ b/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
 @@ -804,6 +804,10 @@ impl Platform for PlatformBackend {
@@ -132,7 +132,7 @@ index 4d45d845..03ca4c35 100644
      }
  
 diff --git a/crates/yserver/src/kms/render/imported_syncobj.rs b/crates/yserver/src/kms/render/imported_syncobj.rs
-index 6dab9747..9570b3c1 100644
+index 6dab9747c35669c16309f55566efb3e3d82ebac0..9570b3c1686005a1b75b4a4642c417f51454a881 100644
 --- a/crates/yserver/src/kms/render/imported_syncobj.rs
 +++ b/crates/yserver/src/kms/render/imported_syncobj.rs
 @@ -33,7 +33,7 @@ pub(crate) trait PresentSyncobj: yserver_core::backend::SyncobjHandle {
@@ -145,10 +145,10 @@ index 6dab9747..9570b3c1 100644
  #[cfg(any(
      all(target_os = "linux", not(target_env = "musl")),
 diff --git a/crates/yserver/src/lib.rs b/crates/yserver/src/lib.rs
-index c28e2adf..3e0c3c8c 100644
+index e67f0745229ca0ef437d36f993b2581539595d9d..5cc140d4aea1f75cae55d864f45d846f660171fa 100644
 --- a/crates/yserver/src/lib.rs
 +++ b/crates/yserver/src/lib.rs
-@@ -918,14 +918,16 @@ pub fn run(opts: launch::LaunchOptions) -> io::Result<()> {
+@@ -922,14 +922,16 @@ pub fn run(opts: launch::LaunchOptions) -> io::Result<()> {
          log::info!("yserver: rootless, on the Wayland compositor");
      }
  

@@ -1,5 +1,5 @@
 diff --git a/crates/yserver-core/src/bannerlator.rs b/crates/yserver-core/src/bannerlator.rs
-index fdc42db..3a9fac8 100644
+index fdc42dbf762f6aec03533e6fae36096c2202abbb..3a9fac8259d22d15934e6f133f2917a4cd4e0cf7 100644
 --- a/crates/yserver-core/src/bannerlator.rs
 +++ b/crates/yserver-core/src/bannerlator.rs
 @@ -33,6 +33,17 @@ fn hide_classes() -> &'static [String] {
@@ -21,10 +21,10 @@ index fdc42db..3a9fac8 100644
  pub fn window_hidden(resources: &ResourceTable, window: u32) -> bool {
      let names = hide_classes();
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index 65c1a50..ace4ad9 100644
+index 32ffa52d0963cf5686f63760e9cb082bf293ad6f..3f5407eacfc87bd5eb46973064f3369ddabd0a8f 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -775,10 +775,17 @@ pub(super) fn effective_present_target_raw(
+@@ -793,10 +793,17 @@ pub(super) fn effective_present_target_raw(
      // client's explicit next-MSC targets would otherwise round its frames up
      // to refresh slots (GTA IV: 66 → 40 fps at 144 Hz).
      static FORCE_ASYNC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -45,7 +45,7 @@ index 65c1a50..ace4ad9 100644
      } else {
          (target_msc, divisor, remainder, options)
 diff --git a/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs b/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
-index e57b5c1..103914d 100644
+index 9c04b78138d8486246427eb0d8c75780a1262790..c1ff0e108b1111c638945490fd1feae45a96c024 100644
 --- a/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
 +++ b/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
 @@ -631,8 +631,13 @@ impl Platform for PlatformBackend {

@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index 0c2150e..8e0005b 100644
+index 546693e549e2e94f604615d1db6838902c5761bc..4f5d3b9b32a2b048de25b7b116d548c56684053c 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -724,6 +724,40 @@ pub(super) fn select_present_domain(
+@@ -742,6 +742,40 @@ pub(super) fn select_present_domain(
      Ok(bind_present_window_domain(state, backend, window, crtc_id))
  }
  
@@ -43,7 +43,7 @@ index 0c2150e..8e0005b 100644
  pub(super) fn effective_present_target_raw(
      domain: PresentDomainSelection,
      target_msc: u64,
-@@ -2152,7 +2186,8 @@ pub(super) fn handle_present_request(
+@@ -2175,7 +2209,8 @@ pub(super) fn handle_present_request(
                      req.divisor,
                      req.remainder,
                      masked_options,

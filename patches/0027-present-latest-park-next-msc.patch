@@ -1,5 +1,5 @@
 diff --git a/crates/yserver-core/src/bannerlator.rs b/crates/yserver-core/src/bannerlator.rs
-index df08620..fdaf714 100644
+index df08620956936b8b62a747268749bd3c268dc6cc..fdaf714ead7971609b3de4d46ba1a13a6220be63 100644
 --- a/crates/yserver-core/src/bannerlator.rs
 +++ b/crates/yserver-core/src/bannerlator.rs
 @@ -45,6 +45,23 @@ pub fn present_latest() -> bool {
@@ -27,10 +27,10 @@ index df08620..fdaf714 100644
  pub fn window_hidden(resources: &ResourceTable, window: u32) -> bool {
      let names = hide_classes();
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index aed70c4..5b7fe3d 100644
+index 10c5d7a7b7957789fd03293a6ec11425b20fc242..13dfa64e7a866cb70e1b7e230a121bf65079d736 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -1471,7 +1471,16 @@ fn classify_present_pixmap_msc_due_at_arrival(
+@@ -1494,7 +1494,16 @@ fn classify_present_pixmap_msc_due_at_arrival(
      } else {
          cached_present_crtc_clock(state, pending.crtc_id, pending.crtc_epoch).msc
      };

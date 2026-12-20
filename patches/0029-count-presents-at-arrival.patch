@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index d2ec52c..12dae1f 100644
+index 4cfada6a62e47b3a0c6cfb20f1c04a990e85440c..75076253c3b8666dde2f90ea46678b9ed4820d7a 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -1050,7 +1050,6 @@ pub(super) fn execute_present_pixmap_copy(
+@@ -1069,7 +1069,6 @@ pub(super) fn execute_present_pixmap_copy(
          ),
      };
  
@@ -10,7 +10,7 @@ index d2ec52c..12dae1f 100644
      let variable_refresh = crate::properties::variable_refresh_property_enabled(
          state
              .atoms
-@@ -2240,6 +2239,9 @@ pub(super) fn handle_present_request(
+@@ -2263,6 +2262,9 @@ pub(super) fn handle_present_request(
                      "PACE-INSTR t={} pid={} client={} serial={} stage=request kind=pixmap target_msc={} div={} rem={} kernel_msc={} eff={:?}",
                      pace_instr_ms(), present_id, client_id.0, req.serial, req.target_msc, req.divisor, req.remainder, domain.raw_msc, effective_target_msc
                  );

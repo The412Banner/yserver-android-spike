@@ -1,5 +1,5 @@
 diff --git a/crates/yserver-render/src/kms/render/gpu/storage_alloc.rs b/crates/yserver-render/src/kms/render/gpu/storage_alloc.rs
-index 52c5ec8..f1be253 100644
+index 52c5ec8a2a50f5b0ff71f37d96155239253dc5c3..f1be253685fffbeee5a08fa75c5bc1a20f71decf 100644
 --- a/crates/yserver-render/src/kms/render/gpu/storage_alloc.rs
 +++ b/crates/yserver-render/src/kms/render/gpu/storage_alloc.rs
 @@ -39,7 +39,7 @@ impl GpuCore {
@@ -13,7 +13,7 @@ index 52c5ec8..f1be253 100644
                  b: vk::ComponentSwizzle::IDENTITY,
 diff --git a/crates/yserver-render/src/kms/vk/ahb.rs b/crates/yserver-render/src/kms/vk/ahb.rs
 new file mode 100644
-index 0000000..947666a
+index 0000000000000000000000000000000000000000..947666a60abb005d6537323893e2a6091c1751c7
 --- /dev/null
 +++ b/crates/yserver-render/src/kms/vk/ahb.rs
 @@ -0,0 +1,118 @@
@@ -136,7 +136,7 @@ index 0000000..947666a
 +        .ok_or_else(|| io::Error::other("AHardwareBuffer_recvHandleFromUnixSocket gave no buffer"))
 +}
 diff --git a/crates/yserver-render/src/kms/vk/device.rs b/crates/yserver-render/src/kms/vk/device.rs
-index c0fc92f..88d746e 100644
+index c0fc92f870866c086d7270d7ba93166644efa423..88d746e237a1c8f3b523c1a8659bca7948abd71a 100644
 --- a/crates/yserver-render/src/kms/vk/device.rs
 +++ b/crates/yserver-render/src/kms/vk/device.rs
 @@ -226,6 +226,10 @@ pub struct VkContext {
@@ -201,7 +201,7 @@ index c0fc92f..88d746e 100644
              tfp_tiling_strategy: std::sync::OnceLock::new(),
              graphics_queue_family,
 diff --git a/crates/yserver-render/src/kms/vk/mod.rs b/crates/yserver-render/src/kms/vk/mod.rs
-index 2ce44fe..74d4cc2 100644
+index 2ce44fe2a8d2574c4dacd42b7dfad990bf536663..74d4cc272211a182fdb7057c607e9c9aef88cf67 100644
 --- a/crates/yserver-render/src/kms/vk/mod.rs
 +++ b/crates/yserver-render/src/kms/vk/mod.rs
 @@ -7,6 +7,8 @@
@@ -214,7 +214,7 @@ index 2ce44fe..74d4cc2 100644
  pub mod compositor;
  pub mod copy_scratch;
 diff --git a/crates/yserver-render/src/kms/vk/target.rs b/crates/yserver-render/src/kms/vk/target.rs
-index 853bd4e..a496052 100644
+index 853bd4e4f4a1ee4500d3f5cf27ccd32c465cbc4d..a496052d5d3af346fc1c351c24a8187ff9ad6774 100644
 --- a/crates/yserver-render/src/kms/vk/target.rs
 +++ b/crates/yserver-render/src/kms/vk/target.rs
 @@ -209,6 +209,10 @@ pub enum ImageBacking {
@@ -399,7 +399,7 @@ index 853bd4e..a496052 100644
          }
          // dma-buf OwnedFd in Imported variant drops automatically.
 diff --git a/crates/yserver/src/kms/render/backend.rs b/crates/yserver/src/kms/render/backend.rs
-index fd6dfec..e27c982 100644
+index dcee6a39755a2c3153a0c932b4b8bf904271de44..74fc18fbb10979e607836ca8d801b80d2185a374 100644
 --- a/crates/yserver/src/kms/render/backend.rs
 +++ b/crates/yserver/src/kms/render/backend.rs
 @@ -25,6 +25,8 @@ mod kms;
@@ -413,7 +413,7 @@ index fd6dfec..e27c982 100644
  mod trait_impl;
 diff --git a/crates/yserver/src/kms/render/backend/android_ahb.rs b/crates/yserver/src/kms/render/backend/android_ahb.rs
 new file mode 100644
-index 0000000..efbc83f
+index 0000000000000000000000000000000000000000..efbc83f2d469750afef1ac331bf779fd24b2776a
 --- /dev/null
 +++ b/crates/yserver/src/kms/render/backend/android_ahb.rs
 @@ -0,0 +1,121 @@
@@ -539,7 +539,7 @@ index 0000000..efbc83f
 +    }
 +}
 diff --git a/crates/yserver/src/kms/vk/mod.rs b/crates/yserver/src/kms/vk/mod.rs
-index d2d9557..ac3e924 100644
+index d2d9557442a1efaa9733aac1f1dc186784d4de3a..ac3e92409bf257bb66df8f8fc15063a5cc3809be 100644
 --- a/crates/yserver/src/kms/vk/mod.rs
 +++ b/crates/yserver/src/kms/vk/mod.rs
 @@ -9,6 +9,8 @@ pub use yserver_render::kms::vk::{
@@ -552,10 +552,10 @@ index d2d9557..ac3e924 100644
  pub(crate) use yserver_render::kms::vk::{
      image_format_properties2, optional_sync_fd_from_vk, owned_fd_from_vk, probe_digest,
 diff --git a/crates/yserver/src/surface/platform.rs b/crates/yserver/src/surface/platform.rs
-index db9cbbe..8043ab3 100644
+index f08e473f3212e267aa7fb81833ed1b3fcefdfcd4..94e3533fe080323d9cebebab796dbc5f25ae5bac 100644
 --- a/crates/yserver/src/surface/platform.rs
 +++ b/crates/yserver/src/surface/platform.rs
-@@ -906,6 +906,27 @@ fn record_general_image_read(
+@@ -917,6 +917,27 @@ fn record_general_image_read(
  impl Platform for SurfacePlatform {
      type BackendState = SurfaceBackendState;
  

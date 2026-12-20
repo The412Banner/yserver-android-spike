@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index 5b7fe3d..d2ec52c 100644
+index 13dfa64e7a866cb70e1b7e230a121bf65079d736..4cfada6a62e47b3a0c6cfb20f1c04a990e85440c 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -922,7 +922,7 @@ pub(crate) fn drain_due_present_pending_exec(state: &mut ServerState, backend: &
+@@ -940,7 +940,7 @@ pub(crate) fn drain_due_present_pending_exec(state: &mut ServerState, backend: &
                  crate::present_scheduler::classify_msc_due(
                      e.pending.effective_target_msc,
                      clock_msc,
@@ -11,7 +11,7 @@ index 5b7fe3d..d2ec52c 100644
                  ),
                  crate::present_scheduler::MscDue::ExecuteNow
              )
-@@ -1460,6 +1460,18 @@ pub(super) fn arrival_execute_or_park_present_pixmap(
+@@ -1483,6 +1483,18 @@ pub(super) fn arrival_execute_or_park_present_pixmap(
  /// path and supersession's decision about whether a fence waiter is parked
  /// for a future target. Keep the general clock, epoch fallback, and in-flight
  /// flip handling in one place so those decisions cannot drift apart.
@@ -30,7 +30,7 @@ index 5b7fe3d..d2ec52c 100644
  fn classify_present_pixmap_msc_due_at_arrival(
      state: &mut ServerState,
      backend: &mut dyn Backend,
-@@ -1471,16 +1483,8 @@ fn classify_present_pixmap_msc_due_at_arrival(
+@@ -1494,16 +1506,8 @@ fn classify_present_pixmap_msc_due_at_arrival(
      } else {
          cached_present_crtc_clock(state, pending.crtc_id, pending.crtc_epoch).msc
      };
@@ -49,7 +49,7 @@ index 5b7fe3d..d2ec52c 100644
      let due = if epoch_current {
          crate::present_scheduler::classify_msc_due(
              pending.effective_target_msc,
-@@ -1553,8 +1557,8 @@ pub(crate) fn drain_ready_present_pixmaps(state: &mut ServerState, backend: &mut
+@@ -1576,8 +1580,8 @@ pub(crate) fn drain_ready_present_pixmaps(state: &mut ServerState, backend: &mut
                  )
                  .msc
              };

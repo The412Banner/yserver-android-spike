@@ -1,5 +1,5 @@
 diff --git a/crates/yserver/src/kms/render/backend/portable/draw.rs b/crates/yserver/src/kms/render/backend/portable/draw.rs
-index 8e33c9a..df7bc60 100644
+index 8f827632e8f6f42adf855e50a7324fadfbb0c503..c52f95aa3356821e4da265f3e7aae9b50d8313d6 100644
 --- a/crates/yserver/src/kms/render/backend/portable/draw.rs
 +++ b/crates/yserver/src/kms/render/backend/portable/draw.rs
 @@ -1290,6 +1290,34 @@ pub(in crate::kms::render::backend) fn apply_z_plane_mask(bytes: &mut [u8], dept
@@ -80,7 +80,7 @@ index 8e33c9a..df7bc60 100644
                          target.dst(),
                          ash::vk::Offset2D {
 diff --git a/crates/yserver/src/rootless/ahb.rs b/crates/yserver/src/rootless/ahb.rs
-index 331923e..bf5ff57 100644
+index 331923ee19b31abdfa1a8bcf74016252ae1fbf3b..bf5ff57c03ccb3e6e66a196943296c642ea2a530 100644
 --- a/crates/yserver/src/rootless/ahb.rs
 +++ b/crates/yserver/src/rootless/ahb.rs
 @@ -24,8 +24,18 @@ use crate::kms::{

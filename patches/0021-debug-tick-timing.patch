@@ -1,5 +1,5 @@
 diff --git a/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs b/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
-index 239f7c5..cb3a560 100644
+index 03ca4c359775d6c4211b81ee4891a4b5a71382fe..824c3bc2c67b3f13effd09e70badf78eb85af8d0 100644
 --- a/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
 +++ b/crates/yserver/src/kms/render/backend/kms/platform_hooks.rs
 @@ -477,19 +477,25 @@ impl Platform for PlatformBackend {
@@ -42,7 +42,7 @@ index 239f7c5..cb3a560 100644
          composed
      }
  
-@@ -1057,3 +1068,61 @@ impl KmsBackend {
+@@ -1062,3 +1073,61 @@ impl KmsBackend {
          led_bits_for_indicators(self.lit_indicators())
      }
  }

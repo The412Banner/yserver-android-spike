@@ -1,5 +1,5 @@
 diff --git a/crates/yserver/src/rootless/record.rs b/crates/yserver/src/rootless/record.rs
-index 9ae3a6a..34ceef0 100644
+index 9ae3a6ad57f1efc47a2fc2a006aea4f41c3e3ea8..34ceef0f2b6912b244b6dfc1e97eb38b030cee83 100644
 --- a/crates/yserver/src/rootless/record.rs
 +++ b/crates/yserver/src/rootless/record.rs
 @@ -25,6 +25,20 @@ pub(crate) struct RecordHost {

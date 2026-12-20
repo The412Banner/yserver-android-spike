@@ -1,5 +1,5 @@
 diff --git a/crates/yserver-render/src/kms/render/engine.rs b/crates/yserver-render/src/kms/render/engine.rs
-index 8a114b1..e617885 100644
+index 8a114b1dd200b2c60022c4611e5ced744a3424fa..e6178853f620fa64bf21b1101ccec58204b730bb 100644
 --- a/crates/yserver-render/src/kms/render/engine.rs
 +++ b/crates/yserver-render/src/kms/render/engine.rs
 @@ -28,6 +28,7 @@
@@ -11,7 +11,7 @@ index 8a114b1..e617885 100644
  mod fill_copy;
  mod for_tests;
 diff --git a/crates/yserver-render/src/kms/render/engine/emit.rs b/crates/yserver-render/src/kms/render/engine/emit.rs
-index 2d75333..b0763e5 100644
+index 2d7533305d887be1f4992d85d30d9f4c89f55d83..b0763e56b23cb10447e52e7c703eb4a927f8035e 100644
 --- a/crates/yserver-render/src/kms/render/engine/emit.rs
 +++ b/crates/yserver-render/src/kms/render/engine/emit.rs
 @@ -457,7 +457,7 @@ fn emit_recorded_copy_area_into_cb(
@@ -39,7 +39,7 @@ index 2d75333..b0763e5 100644
  /// import into a B8G8R8A8 window): same barriers as the disjoint copy, with
  /// the BLIT stage, and a 1:1 `cmd_blit_image` that converts the format.
 diff --git a/crates/yserver/src/rootless/ahb.rs b/crates/yserver/src/rootless/ahb.rs
-index 05efc56..331923e 100644
+index 05efc56b24d5be2059939aa0757c14555f8550b7..331923ee19b31abdfa1a8bcf74016252ae1fbf3b 100644
 --- a/crates/yserver/src/rootless/ahb.rs
 +++ b/crates/yserver/src/rootless/ahb.rs
 @@ -279,7 +279,11 @@ impl AhbState {

@@ -1,8 +1,8 @@
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index 8e0005b..db50886 100644
+index 4f5d3b9b32a2b048de25b7b116d548c56684053c..023df2df94f7aeee76e9c06a1c18e9aa43af511d 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -730,13 +730,7 @@ pub(super) fn select_present_domain(
+@@ -748,13 +748,7 @@ pub(super) fn select_present_domain(
  /// is held to the cap too, as Bannerlator's Java X server holds it by
  /// delaying IdleNotify. Off: the target as computed.
  fn frame_cap_target(window: u32, eff: u64) -> u64 {
@@ -17,7 +17,7 @@ index 8e0005b..db50886 100644
          return eff;
      }
      thread_local! {
-@@ -768,15 +762,19 @@ pub(super) fn effective_present_target_raw(
+@@ -786,15 +780,19 @@ pub(super) fn effective_present_target_raw(
      if domain.raw_msc == 0 {
          return None;
      }
@@ -45,7 +45,7 @@ index 8e0005b..db50886 100644
      // the raw CRTC clock's residue class.
 diff --git a/crates/yserver-core/src/frame_cap.rs b/crates/yserver-core/src/frame_cap.rs
 new file mode 100644
-index 0000000..3158814
+index 0000000000000000000000000000000000000000..315881448e587ed2d98ee38a6d3b6529bc9591b4
 --- /dev/null
 +++ b/crates/yserver-core/src/frame_cap.rs
 @@ -0,0 +1,54 @@
@@ -104,7 +104,7 @@ index 0000000..3158814
 +    CAP_MHZ.load(Ordering::Relaxed)
 +}
 diff --git a/crates/yserver-core/src/lib.rs b/crates/yserver-core/src/lib.rs
-index 189d6f1..dcc1882 100644
+index 189d6f18ad779bea32253123e49a26bf83bef9e9..dcc1882cf1409868096dcf44c4696517e47e90c7 100644
 --- a/crates/yserver-core/src/lib.rs
 +++ b/crates/yserver-core/src/lib.rs
 @@ -1,3 +1,4 @@
@@ -113,7 +113,7 @@ index 189d6f1..dcc1882 100644
  #[cfg(unix)]
  pub mod anon_shm;
 diff --git a/crates/yserver/src/rootless/present_clock.rs b/crates/yserver/src/rootless/present_clock.rs
-index e6b60c0..efad623 100644
+index e6b60c0de24ccf03a361cb01c4f02fa73aa3ff88..efad62386cedf4f208986b3fd500542ba2442636 100644
 --- a/crates/yserver/src/rootless/present_clock.rs
 +++ b/crates/yserver/src/rootless/present_clock.rs
 @@ -132,14 +132,7 @@ impl PresentClock {

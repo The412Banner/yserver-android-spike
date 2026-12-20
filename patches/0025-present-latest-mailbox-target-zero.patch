@@ -1,5 +1,5 @@
 diff --git a/crates/yserver-core/src/bannerlator.rs b/crates/yserver-core/src/bannerlator.rs
-index 3a9fac8..df08620 100644
+index 3a9fac8259d22d15934e6f133f2917a4cd4e0cf7..df08620956936b8b62a747268749bd3c268dc6cc 100644
 --- a/crates/yserver-core/src/bannerlator.rs
 +++ b/crates/yserver-core/src/bannerlator.rs
 @@ -34,11 +34,12 @@ fn hide_classes() -> &'static [String] {
@@ -21,10 +21,10 @@ index 3a9fac8..df08620 100644
      static ON: OnceLock<bool> = OnceLock::new();
      *ON.get_or_init(|| std::env::var("YSERVER_PRESENT_LATEST").map_or(true, |v| v != "0"))
 diff --git a/crates/yserver-core/src/core_loop/process_request/present_ext.rs b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-index ace4ad9..f3f9bc6 100644
+index 3f5407eacfc87bd5eb46973064f3369ddabd0a8f..67936c005afc2ee27059e132655b8acd691d1741 100644
 --- a/crates/yserver-core/src/core_loop/process_request/present_ext.rs
 +++ b/crates/yserver-core/src/core_loop/process_request/present_ext.rs
-@@ -780,10 +780,14 @@ pub(super) fn effective_present_target_raw(
+@@ -798,10 +798,14 @@ pub(super) fn effective_present_target_raw(
      }) && crate::frame_cap::cap_mhz() == 0;
      let (target_msc, divisor, remainder, options) = if force_async
          && crate::bannerlator::present_latest()
