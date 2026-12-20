@@ -15,6 +15,25 @@ Times are EST (America/New_York).
 - Running a test "as Termux" through root keeps root's SELinux domain (u:r:magisk:s0); add
   `runcon u:r:untrusted_app_27:s0:c183,c256,c512,c768` after `su 10183` to get Termux's real sandbox.
 
+## 2026-12-20 16:4x — r3 on branch feat/r3-upstream (in progress, not released, not device-tested)
+- Why: user asked (12-20) to bring yserver up to date with upstream and add what GameHub 7.0.1's yserver has that ours
+  lacks, our own way. GameHub compare: GameHub links upstream 1.8.0 (late Oct) in-process; its extras we lacked =
+  SysV MIT-SHM (libandroid-shmem) and phone-keyboard typing (XIM via xcb-imdkit + own text input).
+- Built: a690d12 = yserver 0159053d (1.10.0+, 12-18), patch 0000 dropped (PR #349 closed 12-11, merged upstream as #409
+  with clipboard/popup fixes), 0001 rebased (MIT-SHM moved to server/mit_shm.rs upstream; SIGRTMIN+2 cfg), 0002-0029
+  unchanged. CI 50681603245 GREEN.
+- e30e257: 0030 SysV MIT-SHM via Bannerlator's SysV server (GET_FD at $YSERVER_TMPDIR/.sysvshm/SM0, size from
+  fstat/ASHMEM_GET_SIZE, YSERVER_SYSVSHM=0 = old refusal); 0031 ClientMessages to the selection bridge's windows reach the
+  host + send_client_message; 0032 XIM server "@server=yserver" (transport 0.1 CM pieces, over-the-spot + root styles,
+  no forwarded keys, compound-text commits) fed by zwp_text_input_v3 (enabled while an IC has focus, caret = cursor
+  rect from XNSpotLocation set after IC creation); YSERVER_XIM=0 = off; clients need XMODIFIERS=@im=yserver (BL change
+  later). CI 50683451856 running.
+- Next: CI green -> stage binary on the Odin (files/yserver/yserver), test shortcut "yserver r3 test" (Wine notepad,
+  BANNER_YSERVER=1 XMODIFIERS=@im=yserver RUST_LOG debug for xim/mit_shm) -> logs: XIM connect/IC/focus, BL
+  "text input enabled by yserver", SysV attach mapped; user types (incl. non-English) -> regression launch (DiRT copy).
+- RESUME: worktree /root/work/gh-yserver/ref/onmaster (branch r2-on-master, commits 0001..0032 on upstream master);
+  regenerate patches with the loop in this entry's commit; undo on device = rm files/yserver/yserver + the test .desktop.
+
 ## 2026-11-26 19:4x — user's hands-on r2 test: Windows Steam Client x64 only (19:28-19:41 EST)
 - yserver log yserver-20261126-192836.log: version 8247002b, 0 ERROR / 0 panic, only the 2 known Vulkan WARNs. Steam
   updated itself (new steam.exe 19:36:52), UI (steamwebhelper) mapped 19:37:06-11. Android -> Steam paste WORKED:
