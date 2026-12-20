@@ -214,10 +214,10 @@ index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2
              screen_said: None,
 diff --git a/crates/yserver/src/wayland/xim.rs b/crates/yserver/src/wayland/xim.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7695dc0aaad5576753535257cab13f2ec6057ca6
+index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dcd30c9257
 --- /dev/null
 +++ b/crates/yserver/src/wayland/xim.rs
-@@ -0,0 +1,1109 @@
+@@ -0,0 +1,1132 @@
 +//! Typing into X programs from the compositor's text input
 +//! (`zwp_text_input_v3`; in Bannerlator, Android's keyboard): an input
 +//! method server of the server's own, speaking XIM (the X Input Method
@@ -475,15 +475,20 @@ index 0000000000000000000000000000000000000000..7695dc0aaad5576753535257cab13f2e
 +    pub(super) fn text_input_event(&mut self, event: TextInputEvent) {
 +        match event {
 +            TextInputEvent::Enter(surface) => {
++                log::debug!("wayland: input method: the compositor's text input entered {surface:?}");
 +                self.entered = Some(surface);
 +                // Entering disables it again: enabled anew at the next sync.
 +                self.told = None;
 +            }
 +            TextInputEvent::Leave => {
++                log::debug!("wayland: input method: the compositor's text input left");
 +                self.entered = None;
 +                self.told = None;
 +            }
-+            TextInputEvent::Commit(text) => self.commits.push(text),
++            TextInputEvent::Commit(text) => {
++                log::debug!("wayland: input method: {} typed char(s) from the compositor", text.chars().count());
++                self.commits.push(text);
++            }
 +        }
 +    }
 +
@@ -681,6 +686,7 @@ index 0000000000000000000000000000000000000000..7695dc0aaad5576753535257cab13f2e
 +    }
 +
 +    fn drop_conn(&mut self, state: &mut ServerState, backend: &mut dyn Backend, window: ResourceId) {
++        log::debug!("wayland: input method: connection on 0x{:x} closed", window.0);
 +        if let Some(conn) = self.conns.remove(&window) {
 +            requests::watch_properties(state, conn.client_window, false);
 +        }
@@ -715,6 +721,11 @@ index 0000000000000000000000000000000000000000..7695dc0aaad5576753535257cab13f2e
 +            log::debug!("wayland: input method: message {major} cut short");
 +            return;
 +        };
++        log::debug!(
++            "wayland: input method: 0x{:x} sent message {major} ({} bytes)",
++            window.0,
++            body.len()
++        );
 +        let mut r = Reader::new(body, big);
 +        let reply: Option<(u8, Writer)> = match major {
 +            CONNECT => {
@@ -876,6 +887,7 @@ index 0000000000000000000000000000000000000000..7695dc0aaad5576753535257cab13f2e
 +            }
 +            SET_IC_FOCUS => {
 +                let (imid, icid) = (r.u16(), r.u16());
++                log::debug!("wayland: input method: context {imid}/{icid} of 0x{:x} has the focus", window.0);
 +                self.focus = Some((window, imid, icid));
 +                None
 +            }
@@ -932,6 +944,11 @@ index 0000000000000000000000000000000000000000..7695dc0aaad5576753535257cab13f2e
 +            }
 +        };
 +        if let Some((major, body)) = reply {
++            log::debug!(
++                "wayland: input method: answer {major} ({} bytes) to 0x{:x}",
++                body.len(),
++                window.0
++            );
 +            self.send(state, atoms, window, major, &body);
 +        }
 +    }
@@ -1078,6 +1095,12 @@ index 0000000000000000000000000000000000000000..7695dc0aaad5576753535257cab13f2e
 +    } else {
 +        None
 +    };
++    log::debug!(
++        "wayland: input method: conversion to atom {} for 0x{:x}: {}",
++        target.0,
++        requestor.0,
++        if answer.is_some() { "answered" } else { "refused" }
++    );
 +    let property = match answer {
 +        Some((r#type, format, data)) => {
 +            match requests::change_property(state, backend, requestor, [property, r#type], format, data)
