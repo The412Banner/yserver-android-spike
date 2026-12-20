@@ -15,6 +15,22 @@ Times are EST (America/New_York).
 - Running a test "as Termux" through root keeps root's SELinux domain (u:r:magisk:s0); add
   `runcon u:r:untrusted_app_27:s0:c183,c256,c512,c768` after `su 10183` to get Termux's real sandbox.
 
+## 2026-12-20 18:0x-18:13 — Odin tests of r3 (feat/r3-upstream, not released)
+- Staged files/yserver/yserver (e30e257, then 730108e, then e687c6b sha 1d3ae684) + test shortcut "yserver r3 test" (Wine
+  notepad; BANNER_YSERVER=1 XMODIFIERS=@im=yserver XLOCALEDIR=... RUST_LOG debug). Bannerlator 3.4.1 test build.
+- yserver 1.10.0 runs, Notepad drawn, 0 ERROR/panic. SysV MIT-SHM (0030) DEVICE-PROVEN: segments 1 and 2 mapped from
+  Bannerlator's SysV server on the first run.
+- XIM (0032): no client connected until XLOCALEDIR (imagefs libX11 has Winlator's /data/data/com.winlator locale path built
+  in; Bannerlator fix 13426bb6). Then every connection closed after XIM_OPEN_REPLY: attribute names were padded twice
+  (Writer::bytes pads + the list's Pad) -> fixed e687c6b; wire code now xim_wire.rs with local tests (7 pass, Xlib
+  _XimGetAttributeID port; the old bug fails 2 of them). After the fix: CONNECT, OPEN, QUERY_EXTENSION,
+  ENCODING_NEGOTIATION, GET_IM_VALUES answered, one connection per Wine thread, none dropped.
+- Blocker (Wine design, not ours): with Wine's virtual desktop (explorer /desktop=shell, how Bannerlator runs) the X focus
+  stays on the desktop window; Wine's FocusIn for the desktop returns before xim_set_focus, so no input context is made or
+  focused for program windows, SetIMECompositionRect needs the program window's own context, and a commit would land in
+  explorer's process. Seen: one SetInputFocus only (explorer -> 0x200008), no CREATE_IC/SET_IC_FOCUS. Commit path untried.
+- Next (user pick): type through Bannerlator's winhandler (SendInput KEYEVENTF_UNICODE) instead; 0031/0032 off r3.
+
 ## 2026-12-20 16:4x — r3 on branch feat/r3-upstream (in progress, not released, not device-tested)
 - Why: user asked (12-20) to bring yserver up to date with upstream and add what GameHub 7.0.1's yserver has that ours
   lacks, our own way. GameHub compare: GameHub links upstream 1.8.0 (late Oct) in-process; its extras we lacked =
