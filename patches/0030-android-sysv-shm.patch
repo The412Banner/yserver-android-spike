@@ -1,0 +1,171 @@
+diff --git a/crates/yserver-core/src/server/mit_shm.rs b/crates/yserver-core/src/server/mit_shm.rs
+index 23dd996b56c69f68bc66ddb9df54bf93c5992284..5105333eae3c99ceb274ba28eb21ea541bfaf073 100644
+--- a/crates/yserver-core/src/server/mit_shm.rs
++++ b/crates/yserver-core/src/server/mit_shm.rs
+@@ -91,13 +91,48 @@ impl MitShmSegment {
+     /// `shmget(2)`. Returns an error when the kernel rejects `shmat` (most
+     /// commonly because the client and server live in different IPC
+     /// namespaces).
++    ///
++    /// Android has no SysV IPC. Bannerlator's guest `shmget` shim
++    /// (libandroid-sysvshm) gets each segment from the app's SysV server as
++    /// an ashmem region; the same server hands that region's fd to us for
++    /// the segment id, and we map it like an `AttachFd` segment.
++    /// `YSERVER_SYSVSHM=0` refuses the attach instead (the old behaviour).
+     #[cfg(target_os = "android")]
+     pub fn from_shmid(owner: ClientId, shmid: u32, read_only: bool) -> std::io::Result<Self> {
+-        let _ = (owner, shmid, read_only);
+-        Err(std::io::Error::new(
+-            std::io::ErrorKind::Unsupported,
+-            "MIT-SHM Attach: no SysV shared memory on Android",
+-        ))
++        if std::env::var_os("YSERVER_SYSVSHM").is_some_and(|v| v == "0") {
++            return Err(std::io::Error::new(
++                std::io::ErrorKind::Unsupported,
++                "MIT-SHM Attach: SysV segments turned off (YSERVER_SYSVSHM=0)",
++            ));
++        }
++        let fd = android_sysvshm::segment_fd(shmid)?;
++        let size = match android_sysvshm::segment_size(fd) {
++            Ok(size) => size,
++            Err(err) => {
++                unsafe { libc::close(fd) };
++                return Err(err);
++            }
++        };
++        let prot = if read_only {
++            libc::PROT_READ
++        } else {
++            libc::PROT_READ | libc::PROT_WRITE
++        };
++        // SAFETY: `fd` is the segment's shared-memory fd, `size` its length.
++        let addr = unsafe { libc::mmap(std::ptr::null_mut(), size, prot, libc::MAP_SHARED, fd, 0) };
++        if addr == libc::MAP_FAILED {
++            let err = std::io::Error::last_os_error();
++            unsafe { libc::close(fd) };
++            return Err(err);
++        }
++        log::debug!("MIT-SHM Attach: SysV segment {shmid} mapped from the SysV server ({size} bytes)");
++        Ok(Self {
++            owner,
++            size,
++            read_only,
++            addr,
++            backing: MitShmBacking::Fd(fd),
++        })
+     }
+ 
+     #[cfg(not(target_os = "android"))]
+@@ -178,3 +213,112 @@ impl Drop for MitShmSegment {
+         }
+     }
+ }
++
++/// The client side of Bannerlator's SysV shared-memory server (Winlator's
++/// protocol, `com.winlator.star.sysvshm`): a unix socket taking 5-byte
++/// requests (code, then a native-endian 32-bit argument). `GET_FD` answers
++/// one byte with the segment's fd attached.
++#[cfg(target_os = "android")]
++mod android_sysvshm {
++    use std::{
++        io::{self, Write},
++        os::{fd::AsRawFd, unix::net::UnixStream},
++        path::PathBuf,
++        time::Duration,
++    };
++
++    const GET_FD: u8 = 1;
++    /// `ASHMEM_GET_SIZE`, `_IO(0x77, 4)` in `<linux/ashmem.h>`.
++    const ASHMEM_GET_SIZE: u32 = 0x7704;
++
++    /// `YSERVER_SYSVSHM_SERVER`, else the guest's `ANDROID_SYSVSHM_SERVER`,
++    /// else where Bannerlator puts it: `<YSERVER_TMPDIR>/.sysvshm/SM0`
++    /// (Bannerlator's `YSERVER_TMPDIR` is the guest's `/usr/tmp`).
++    fn server_path() -> PathBuf {
++        for var in ["YSERVER_SYSVSHM_SERVER", "ANDROID_SYSVSHM_SERVER"] {
++            if let Some(path) = std::env::var_os(var).filter(|p| !p.is_empty()) {
++                return PathBuf::from(path);
++            }
++        }
++        let tmp = std::env::var_os("YSERVER_TMPDIR").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
++        tmp.join(".sysvshm").join("SM0")
++    }
++
++    /// The fd of segment `shmid`, owned by the caller.
++    pub(super) fn segment_fd(shmid: u32) -> io::Result<libc::c_int> {
++        let path = server_path();
++        let mut stream = UnixStream::connect(&path).map_err(|err| {
++            io::Error::new(err.kind(), format!("MIT-SHM Attach: SysV server {}: {err}", path.display()))
++        })?;
++        // The server answers from memory; an unknown id may get no answer.
++        stream.set_read_timeout(Some(Duration::from_millis(250)))?;
++        stream.set_write_timeout(Some(Duration::from_millis(250)))?;
++        let mut request = [0u8; 5];
++        request[0] = GET_FD;
++        request[1..].copy_from_slice(&shmid.to_ne_bytes());
++        stream.write_all(&request)?;
++
++        let mut byte = [0u8; 1];
++        let mut iov = libc::iovec {
++            iov_base: byte.as_mut_ptr().cast(),
++            iov_len: byte.len(),
++        };
++        // Room for one cmsghdr carrying a few fds, 8-byte aligned.
++        let mut control = [0u64; 8];
++        // SAFETY: an all-zero msghdr is valid; the pointers set below outlive
++        // the recvmsg call.
++        let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
++        msg.msg_iov = &raw mut iov;
++        msg.msg_iovlen = 1;
++        msg.msg_control = control.as_mut_ptr().cast();
++        msg.msg_controllen = std::mem::size_of_val(&control) as _;
++        // SAFETY: `msg` describes the buffers above.
++        let n = unsafe { libc::recvmsg(stream.as_raw_fd(), &raw mut msg, libc::MSG_CMSG_CLOEXEC) };
++        if n < 0 {
++            return Err(io::Error::last_os_error());
++        }
++        let mut fd = -1;
++        // SAFETY: walking the control buffer recvmsg filled in.
++        unsafe {
++            let mut cmsg = libc::CMSG_FIRSTHDR(&raw const msg);
++            while !cmsg.is_null() {
++                if (*cmsg).cmsg_level == libc::SOL_SOCKET && (*cmsg).cmsg_type == libc::SCM_RIGHTS {
++                    let data = libc::CMSG_DATA(cmsg).cast::<libc::c_int>();
++                    let bytes = (*cmsg).cmsg_len as usize - libc::CMSG_LEN(0) as usize;
++                    for i in 0..bytes / size_of::<libc::c_int>() {
++                        let got = data.add(i).read_unaligned();
++                        if fd < 0 {
++                            fd = got;
++                        } else {
++                            libc::close(got);
++                        }
++                    }
++                }
++                cmsg = libc::CMSG_NXTHDR(&raw const msg, cmsg);
++            }
++        }
++        if n == 0 || fd < 0 {
++            return Err(io::Error::new(
++                io::ErrorKind::NotFound,
++                format!("MIT-SHM Attach: the SysV server has no segment {shmid}"),
++            ));
++        }
++        Ok(fd)
++    }
++
++    /// The segment's length: the file size for a memfd, the region size for
++    /// ashmem (whose fstat size is 0).
++    pub(super) fn segment_size(fd: libc::c_int) -> io::Result<usize> {
++        // SAFETY: plain fstat/ioctl on an fd we own.
++        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
++        if unsafe { libc::fstat(fd, &raw mut stat) } == 0 && stat.st_size > 0 {
++            return Ok(stat.st_size as usize);
++        }
++        let size = unsafe { libc::ioctl(fd, ASHMEM_GET_SIZE as _) };
++        if size > 0 {
++            Ok(size as usize)
++        } else {
++            Err(io::Error::new(io::ErrorKind::InvalidInput, "MIT-SHM Attach: zero-length SysV segment"))
++        }
++    }
++}

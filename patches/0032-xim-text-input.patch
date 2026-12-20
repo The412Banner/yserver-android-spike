@@ -1,0 +1,1329 @@
+diff --git a/crates/yserver/src/wayland/client.rs b/crates/yserver/src/wayland/client.rs
+index e7ae0f548b2f00da79e12000e9634d7b2b2be49b..7dcd3bbb6be4d06e55376dfd1f8742b7e62bc6fd 100644
+--- a/crates/yserver/src/wayland/client.rs
++++ b/crates/yserver/src/wayland/client.rs
+@@ -43,6 +43,10 @@ use wayland_client::{
+         wl_surface::WlSurface,
+     },
+ };
++use wayland_protocols::wp::text_input::zv3::client::{
++    zwp_text_input_manager_v3::ZwpTextInputManagerV3,
++    zwp_text_input_v3::{self, ZwpTextInputV3},
++};
+ use wayland_protocols::{
+     ext::data_control::v1::client::{
+         ext_data_control_device_v1::{self, ExtDataControlDeviceV1},
+@@ -292,6 +296,16 @@ pub(super) enum ClipboardEvent {
+     Cancelled(ExtDataControlSourceV1),
+ }
+ 
++/// What the text input said ([`super::xim`]).
++#[derive(Debug)]
++pub(super) enum TextInputEvent {
++    /// The compositor sends typed text for this surface now.
++    Enter(SurfaceId),
++    Leave,
++    /// A string the compositor committed, with its `done`.
++    Commit(String),
++}
++
+ /// What happened on the connection, for the host.
+ #[derive(Debug)]
+ pub(super) enum Event {
+@@ -323,6 +337,7 @@ pub(super) enum Event {
+         locked: bool,
+     },
+     Clipboard(ClipboardEvent),
++    TextInput(TextInputEvent),
+     /// A pool buffer of a window's is free again (`wl_buffer.release`).
+     AhbReleased {
+         surface: SurfaceId,
+@@ -654,6 +669,8 @@ pub(super) struct State {
+     surfaces: HashMap<SurfaceId, Surface>,
+     seat: Seat,
+     pending: Vec<Event>,
++    /// A text input's `commit_string`, until its `done`.
++    text_commit: Option<String>,
+ }
+ 
+ /// The connection to the compositor, and everything bound on it.
+@@ -2480,6 +2497,40 @@ impl Dispatch<ExtDataControlSourceV1, ()> for State {
+     }
+ }
+ 
++impl Dispatch<ZwpTextInputV3, ()> for State {
++    fn event(
++        state: &mut Self,
++        _: &ZwpTextInputV3,
++        event: zwp_text_input_v3::Event,
++        (): &(),
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++        match event {
++            zwp_text_input_v3::Event::Enter { surface } => {
++                if let Some(surface) = Self::surface_of(&surface) {
++                    state
++                        .pending
++                        .push(Event::TextInput(TextInputEvent::Enter(surface)));
++                }
++            }
++            zwp_text_input_v3::Event::Leave { .. } => {
++                state.text_commit = None;
++                state.pending.push(Event::TextInput(TextInputEvent::Leave));
++            }
++            zwp_text_input_v3::Event::CommitString { text } => state.text_commit = text,
++            zwp_text_input_v3::Event::Done { .. } => {
++                if let Some(text) = state.text_commit.take().filter(|t| !t.is_empty()) {
++                    state
++                        .pending
++                        .push(Event::TextInput(TextInputEvent::Commit(text)));
++                }
++            }
++            _ => {}
++        }
++    }
++}
++
+ /// Objects whose events the host does not need.
+ macro_rules! quiet {
+     ($($interface:ty),* $(,)?) => {$(
+@@ -2536,6 +2587,7 @@ quiet!(
+     ZwpRelativePointerManagerV1,
+     ZwpPointerConstraintsV1,
+     ExtDataControlManagerV1,
++    ZwpTextInputManagerV3,
+ );
+ 
+ /// The surfaces' `enter`, `leave` and preferred scale: the host draws at
+diff --git a/crates/yserver/src/wayland/clipboard.rs b/crates/yserver/src/wayland/clipboard.rs
+index 3d9f90793854a846b1733cc43f39de106f44e2cc..95b34fdd306f1c78fd30c7d7e746574adc0aae9c 100644
+--- a/crates/yserver/src/wayland/clipboard.rs
++++ b/crates/yserver/src/wayland/clipboard.rs
+@@ -422,6 +422,7 @@ impl Clipboard {
+         client: &mut Client,
+         state: &mut ServerState,
+         backend: &mut dyn Backend,
++        events: Vec<SelectionEvent>,
+     ) {
+         self.follow_generation(state);
+         let atoms = match self.atoms {
+@@ -432,7 +433,7 @@ impl Clipboard {
+ 
+         self.follow_compositor(state, window);
+ 
+-        for event in requests::take_selection_events(state) {
++        for event in events {
+             match event {
+                 SelectionEvent::Request {
+                     time,
+@@ -467,6 +468,8 @@ impl Clipboard {
+                 SelectionEvent::Property { .. } | SelectionEvent::Destroyed { .. } => {}
+                 // The Owner event that comes with it says who has it now.
+                 SelectionEvent::Clear { .. } => {}
++                // The input method's ([`super::xim`]), when it is off.
++                SelectionEvent::ClientMessage { .. } => {}
+                 SelectionEvent::Owner {
+                     selection,
+                     owner,
+diff --git a/crates/yserver/src/wayland/mod.rs b/crates/yserver/src/wayland/mod.rs
+index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2baaa9c24 100644
+--- a/crates/yserver/src/wayland/mod.rs
++++ b/crates/yserver/src/wayland/mod.rs
+@@ -75,6 +75,7 @@ use crate::{
+ mod client;
+ mod clipboard;
+ mod input;
++mod xim;
+ 
+ use client::{Client, Event, Placement, Rect, SurfaceId, ToplevelOptions};
+ 
+@@ -129,6 +130,8 @@ pub(crate) struct WaylandHost {
+     order: Vec<ToplevelId>,
+     seat: input::Seat,
+     clipboard: Option<clipboard::Clipboard>,
++    /// The input method fed from the compositor's text input.
++    xim: Option<xim::Xim>,
+     /// What the compositor said, waiting for the core.
+     work: HostWork,
+     next_serial: u64,
+@@ -153,6 +156,7 @@ impl WaylandHost {
+         if clipboard.is_none() {
+             log::warn!("wayland: the compositor has no ext_data_control_v1; no clipboard");
+         }
++        let xim = xim::Xim::bind(&client);
+         let mut seat = input::Seat::default();
+         seat.bind(&client);
+         let mut host = Self {
+@@ -161,6 +165,7 @@ impl WaylandHost {
+             order: Vec::new(),
+             seat,
+             clipboard,
++            xim,
+             work: HostWork::default(),
+             next_serial: 1,
+             screen_said: None,
+@@ -274,6 +279,11 @@ impl WaylandHost {
+                     clipboard.event(event);
+                 }
+             }
++            Event::TextInput(event) => {
++                if let Some(xim) = self.xim.as_mut() {
++                    xim.text_input_event(event);
++                }
++            }
+             other => log::debug!("wayland: {other:?}"),
+         }
+     }
+@@ -899,8 +909,19 @@ impl DisplayHost for WaylandHost {
+                 self.work.frame(FrameEvent::Ready { id });
+             }
+         }
++        // What the selection bridge's windows were sent: the input method's
++        // first, the rest the clipboard's.
++        let mut events = yserver_core::rootless::selection::take_selection_events(state);
++        if let Some(xim) = self.xim.as_mut() {
++            let origins: HashMap<SurfaceId, (i32, i32)> = self
++                .windows
++                .values()
++                .filter_map(|win| Some((win.surface?, shown_origin(&win.spec))))
++                .collect();
++            events = xim.sync(&self.client, state, backend, events, &origins);
++        }
+         if let Some(clipboard) = self.clipboard.as_mut() {
+-            clipboard.sync(&mut self.client, state, backend);
++            clipboard.sync(&mut self.client, state, backend, events);
+         }
+     }
+ 
+@@ -1547,6 +1568,7 @@ mod tests {
+             order: ids.to_vec(),
+             seat: input::Seat::default(),
+             clipboard: None,
++            xim: None,
+             work: HostWork::default(),
+             next_serial: 1,
+             screen_said: None,
+@@ -1632,6 +1654,7 @@ mod tests {
+             order: Vec::new(),
+             seat: input::Seat::default(),
+             clipboard: None,
++            xim: None,
+             work: HostWork::default(),
+             next_serial: 1,
+             screen_said: None,
+diff --git a/crates/yserver/src/wayland/xim.rs b/crates/yserver/src/wayland/xim.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7695dc0aaad5576753535257cab13f2ec6057ca6
+--- /dev/null
++++ b/crates/yserver/src/wayland/xim.rs
+@@ -0,0 +1,1109 @@
++//! Typing into X programs from the compositor's text input
++//! (`zwp_text_input_v3`; in Bannerlator, Android's keyboard): an input
++//! method server of the server's own, speaking XIM (the X Input Method
++//! protocol) over its X transport, for clients that open an input method
++//! with `XMODIFIERS=@im=yserver`, as Wine's X11 driver does.
++//!
++//! **X side.** The server's selection window owns `@server=yserver`, named
++//! in the root's `XIM_SERVERS`, and answers its `LOCALES` and `TRANSPORT`
++//! conversions. A client's `_XIM_XCONNECT` gets a window of the bridge's for
++//! the connection, and the protocol runs in `ClientMessage`s both ways: the
++//! transport is version 0.1, 20-byte `_XIM_MOREDATA` pieces ending in an
++//! `_XIM_PROTOCOL` one (`imTrX.c`), which reach the host as
++//! [`SelectionEvent::ClientMessage`]. The styles offered are over-the-spot
++//! and root: Wine asks for on-the-spot and, not offered it, takes the first,
++//! so it tells the caret (`XNSpotLocation`, from `ImmSetCompositionWindow`).
++//! No key event is forwarded (`XIM_SET_EVENT_MASK` 0): keys stay the seat's.
++//!
++//! **Wayland side.** While an input context has the focus
++//! (`XIM_SET_IC_FOCUS`), the text input is enabled on the surface the
++//! compositor entered it on, with the caret as its cursor rectangle once the
++//! client gave one: the compositor's sign that a text field wants typing. A
++//! string the compositor commits becomes the focused context's `XIM_COMMIT`,
++//! as compound text (UTF-8 in an `ESC % G` segment, `lcCT.c`). Deleting is
++//! the compositor's: Bannerlator's sends Backspace and Delete as keys.
++//!
++//! `YSERVER_XIM=0` turns it off.
++
++use std::collections::HashMap;
++
++use wayland_protocols::wp::text_input::zv3::client::{
++    zwp_text_input_manager_v3::ZwpTextInputManagerV3, zwp_text_input_v3::ZwpTextInputV3,
++};
++use yserver_core::{
++    backend::Backend,
++    resources::ROOT_WINDOW,
++    rootless::{SelectionEvent, selection as requests},
++    server::ServerState,
++};
++use yserver_protocol::x11::{AtomId, ResourceId};
++
++use super::client::{Client, SurfaceId, TextInputEvent};
++
++/// The selection the server owns, `@server=` and its name.
++const SERVER: &str = "@server=yserver";
++
++// The protocol's opcodes (`XimProto.h`).
++const CONNECT: u8 = 1;
++const CONNECT_REPLY: u8 = 2;
++const DISCONNECT: u8 = 3;
++const DISCONNECT_REPLY: u8 = 4;
++const ERROR: u8 = 20;
++const OPEN: u8 = 30;
++const OPEN_REPLY: u8 = 31;
++const CLOSE: u8 = 32;
++const CLOSE_REPLY: u8 = 33;
++const TRIGGER_NOTIFY: u8 = 35;
++const TRIGGER_NOTIFY_REPLY: u8 = 36;
++const SET_EVENT_MASK: u8 = 37;
++const ENCODING_NEGOTIATION: u8 = 38;
++const ENCODING_NEGOTIATION_REPLY: u8 = 39;
++const QUERY_EXTENSION: u8 = 40;
++const QUERY_EXTENSION_REPLY: u8 = 41;
++const SET_IM_VALUES: u8 = 42;
++const SET_IM_VALUES_REPLY: u8 = 43;
++const GET_IM_VALUES: u8 = 44;
++const GET_IM_VALUES_REPLY: u8 = 45;
++const CREATE_IC: u8 = 50;
++const CREATE_IC_REPLY: u8 = 51;
++const DESTROY_IC: u8 = 52;
++const DESTROY_IC_REPLY: u8 = 53;
++const SET_IC_VALUES: u8 = 54;
++const SET_IC_VALUES_REPLY: u8 = 55;
++const GET_IC_VALUES: u8 = 56;
++const GET_IC_VALUES_REPLY: u8 = 57;
++const SET_IC_FOCUS: u8 = 58;
++const UNSET_IC_FOCUS: u8 = 59;
++const FORWARD_EVENT: u8 = 60;
++const SYNC: u8 = 61;
++const SYNC_REPLY: u8 = 62;
++const COMMIT: u8 = 63;
++const RESET_IC: u8 = 64;
++const RESET_IC_REPLY: u8 = 65;
++
++/// `XimLookupChars`: an `XIM_COMMIT` carrying a string.
++const LOOKUP_CHARS: u16 = 0x0002;
++
++/// The styles offered: `XIMPreeditPosition | XIMStatusNothing` (the one a
++/// client asking for callbacks falls back to, as the smallest) and
++/// `XIMPreeditNothing | XIMStatusNothing`.
++const STYLES: [u32; 2] = [0x0404, 0x0408];
++
++/// The input method's attribute: its id is its index.
++const IM_ATTRS: [(&str, u16); 1] = [("queryInputStyle", 10)];
++
++/// The input context's attributes, as an input method server's library
++/// offers them (xcb-imdkit's list): name and `XimType`; the id is the index.
++const IC_ATTRS: [(&str, u16); 17] = [
++    ("inputStyle", 3),
++    ("clientWindow", 5),
++    ("focusWindow", 5),
++    ("filterEvents", 3),
++    ("preeditAttributes", 0x7fff),
++    ("statusAttributes", 0x7fff),
++    ("fontSet", 13),
++    ("area", 11),
++    ("areaNeeded", 11),
++    ("colorMap", 3),
++    ("stdColorMap", 3),
++    ("foreground", 3),
++    ("background", 3),
++    ("backgroundPixmap", 3),
++    ("spotLocation", 12),
++    ("lineSpace", 3),
++    ("separatorofNestedList", 0),
++];
++const IC_INPUT_STYLE: u16 = 0;
++const IC_CLIENT_WINDOW: u16 = 1;
++const IC_FOCUS_WINDOW: u16 = 2;
++const IC_FILTER_EVENTS: u16 = 3;
++const IC_PREEDIT: u16 = 4;
++const IC_STATUS: u16 = 5;
++const IC_SPOT: u16 = 14;
++const IC_LINE_SPACE: u16 = 15;
++
++/// The languages `LOCALES` names: a client's locale matches by its
++/// language alone (`_XimCheckLocaleName` tries `ll_TT.codeset`, `ll.codeset`,
++/// `ll_TT` and `ll`), so every territory and codeset is in.
++const LANGUAGES: &str = "C,POSIX,aa,ab,af,ak,am,an,ar,as,av,ay,az,ba,be,bg,bh,bi,bm,bn,bo,br,bs,ca,\
++ce,ch,co,cr,cs,cu,cv,cy,da,de,dv,dz,ee,el,en,eo,es,et,eu,fa,ff,fi,fj,fo,fr,fy,ga,gd,gl,gn,gu,gv,\
++ha,he,hi,ho,hr,ht,hu,hy,hz,ia,id,ie,ig,ii,ik,io,is,it,iu,ja,jv,ka,kg,ki,kj,kk,kl,km,kn,ko,kr,ks,\
++ku,kv,kw,ky,la,lb,lg,li,ln,lo,lt,lu,lv,mg,mh,mi,mk,ml,mn,mr,ms,mt,my,na,nb,nd,ne,ng,nl,nn,no,nr,\
++nv,ny,oc,oj,om,or,os,pa,pi,pl,ps,pt,qu,rm,rn,ro,ru,rw,sa,sc,sd,se,sg,si,sk,sl,sm,sn,so,sq,sr,ss,\
++st,su,sv,sw,ta,te,tg,th,ti,tk,tl,tn,to,tr,ts,tt,tw,ty,ug,uk,ur,uz,ve,vi,vo,wa,wo,xh,yi,yo,za,zh,zu";
++
++/// The caret's height when the client gives no line spacing.
++const CARET_HEIGHT: i32 = 16;
++
++#[derive(Clone, Copy, Debug)]
++struct Atoms {
++    servers: AtomId,
++    server: AtomId,
++    locales: AtomId,
++    transport: AtomId,
++    targets: AtomId,
++    atom: AtomId,
++    xconnect: AtomId,
++    protocol: AtomId,
++    moredata: AtomId,
++}
++
++impl Atoms {
++    fn intern(state: &mut ServerState) -> Self {
++        let mut atom = |name: &str| state.atoms.intern(name, false);
++        Self {
++            servers: atom("XIM_SERVERS"),
++            server: atom(SERVER),
++            locales: atom("LOCALES"),
++            transport: atom("TRANSPORT"),
++            targets: atom("TARGETS"),
++            atom: atom("ATOM"),
++            xconnect: atom("_XIM_XCONNECT"),
++            protocol: atom("_XIM_PROTOCOL"),
++            moredata: atom("_XIM_MOREDATA"),
++        }
++    }
++}
++
++/// An input context.
++#[derive(Debug, Default)]
++struct Ic {
++    client_window: u32,
++    focus_window: u32,
++    /// Where the client last put its caret (`XNSpotLocation` set after the
++    /// context was made), on the focus window.
++    caret: Option<(i16, i16)>,
++    line_space: Option<u32>,
++}
++
++impl Ic {
++    /// The window the caret is on: the focus window, else the client's.
++    fn window(&self) -> u32 {
++        if self.focus_window != 0 {
++            self.focus_window
++        } else {
++            self.client_window
++        }
++    }
++}
++
++/// A client's connection, on a window of the bridge's.
++#[derive(Debug)]
++struct Conn {
++    /// The client's window the server's messages go to.
++    client_window: ResourceId,
++    /// The client's byte order, from its `XIM_CONNECT`.
++    big_endian: bool,
++    /// The pieces of the message coming in.
++    incoming: Vec<u8>,
++    /// Its input methods, each with its contexts.
++    ims: HashMap<u16, HashMap<u16, Ic>>,
++    next_ic: u16,
++}
++
++/// The input context with the focus: the connection's window, method and
++/// context ids.
++type Focus = (ResourceId, u16, u16);
++
++/// The input method server and the text input it is fed from.
++#[derive(Debug)]
++pub(super) struct Xim {
++    _manager: ZwpTextInputManagerV3,
++    text_input: ZwpTextInputV3,
++    atoms: Option<Atoms>,
++    conns: HashMap<ResourceId, Conn>,
++    next_im: u16,
++    focus: Option<Focus>,
++    /// The surface the compositor entered the text input on.
++    entered: Option<SurfaceId>,
++    /// What the compositor was last told: enabled on that surface, with that
++    /// cursor rectangle.
++    told: Option<(SurfaceId, Option<[i32; 4]>)>,
++    /// Strings committed, for the focused context.
++    commits: Vec<String>,
++}
++
++impl Xim {
++    /// The text input on the compositor's seat, where the compositor has a
++    /// text input manager, unless `YSERVER_XIM=0`.
++    pub(super) fn bind(client: &Client) -> Option<Self> {
++        if std::env::var_os("YSERVER_XIM").is_some_and(|v| v == "0") {
++            log::info!("wayland: input method off (YSERVER_XIM=0)");
++            return None;
++        }
++        let Some(manager) = client.bind::<ZwpTextInputManagerV3>(1) else {
++            log::info!("wayland: no zwp_text_input_manager_v3; no input method");
++            return None;
++        };
++        let seat = client.seat()?;
++        let text_input = manager.get_text_input(seat, client.handle(), ());
++        log::info!("wayland: input method \"{SERVER}\" for the compositor's text input");
++        Some(Self {
++            _manager: manager,
++            text_input,
++            atoms: None,
++            conns: HashMap::new(),
++            next_im: 1,
++            focus: None,
++            entered: None,
++            told: None,
++            commits: Vec::new(),
++        })
++    }
++
++    /// What the compositor's text input said.
++    pub(super) fn text_input_event(&mut self, event: TextInputEvent) {
++        match event {
++            TextInputEvent::Enter(surface) => {
++                self.entered = Some(surface);
++                // Entering disables it again: enabled anew at the next sync.
++                self.told = None;
++            }
++            TextInputEvent::Leave => {
++                self.entered = None;
++                self.told = None;
++            }
++            TextInputEvent::Commit(text) => self.commits.push(text),
++        }
++    }
++
++    /// Once per loop iteration: answer the protocol's messages in `events`,
++    /// hand typed text to the focused context and tell the compositor where
++    /// typing goes. The events that are not the input method's come back.
++    /// `origins` is where each surface's content is on the root.
++    pub(super) fn sync(
++        &mut self,
++        client: &Client,
++        state: &mut ServerState,
++        backend: &mut dyn Backend,
++        events: Vec<SelectionEvent>,
++        origins: &HashMap<SurfaceId, (i32, i32)>,
++    ) -> Vec<SelectionEvent> {
++        let atoms = self.follow(state, backend);
++        let window = requests::selection_window(state);
++        let mut rest = Vec::with_capacity(events.len());
++        for event in events {
++            match event {
++                SelectionEvent::Request {
++                    time,
++                    requestor,
++                    selection,
++                    target,
++                    property,
++                } if selection == atoms.server => {
++                    let property = if property.0 == 0 { target } else { property };
++                    answer_conversion(state, backend, &atoms, time, requestor, target, property);
++                }
++                SelectionEvent::ClientMessage {
++                    window: to,
++                    message_type,
++                    format,
++                    data,
++                } if (to == window && message_type == atoms.xconnect)
++                    || self.conns.contains_key(&to) =>
++                {
++                    self.client_message(state, backend, &atoms, to, message_type, format, data);
++                }
++                SelectionEvent::Destroyed { window: gone }
++                    if self.conns.values().any(|conn| conn.client_window == gone) =>
++                {
++                    let ours: Vec<ResourceId> = self
++                        .conns
++                        .iter()
++                        .filter(|(_, conn)| conn.client_window == gone)
++                        .map(|(&id, _)| id)
++                        .collect();
++                    for id in ours {
++                        self.drop_conn(state, backend, id);
++                    }
++                }
++                // Another client took the selection: it is the input method
++                // now, and the Owner event for the clipboard is not ours.
++                SelectionEvent::Clear { selection, .. } if selection == atoms.server => {
++                    log::info!("wayland: another input method took \"{SERVER}\"");
++                }
++                other => rest.push(other),
++            }
++        }
++        self.deliver(state);
++        self.tell_compositor(client, state, origins);
++        rest
++    }
++
++    /// The atoms, the selection and `XIM_SERVERS`, made again after a server
++    /// reset (its atoms and windows went with it).
++    fn follow(&mut self, state: &mut ServerState, backend: &mut dyn Backend) -> Atoms {
++        if let Some(atoms) = self.atoms
++            && state.atoms.name(atoms.server) == Some(SERVER)
++        {
++            return atoms;
++        }
++        if self.atoms.is_some() {
++            log::info!("wayland: the server was reset; the input method starts again");
++        }
++        self.conns.clear();
++        self.focus = None;
++        let atoms = Atoms::intern(state);
++        self.atoms = Some(atoms);
++        if let Err(error) = requests::set_selection_owner(state, atoms.server, true) {
++            log::warn!("wayland: owning \"{SERVER}\": {error:?}");
++        }
++        // The root's XIM_SERVERS, with ours added to any other's.
++        let mut servers: Vec<u32> = state
++            .resources
++            .window(ROOT_WINDOW)
++            .and_then(|root| root.properties.get(&atoms.servers))
++            .filter(|value| value.r#type == atoms.atom)
++            .map(|value| {
++                value
++                    .data
++                    .chunks_exact(4)
++                    .map(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]]))
++                    .collect()
++            })
++            .unwrap_or_default();
++        if !servers.contains(&atoms.server.0) {
++            servers.push(atoms.server.0);
++        }
++        let data = servers.iter().flat_map(|a| a.to_ne_bytes()).collect();
++        if let Err(error) = requests::change_property(
++            state,
++            backend,
++            ROOT_WINDOW,
++            [atoms.servers, atoms.atom],
++            32,
++            data,
++        ) {
++            log::warn!("wayland: setting XIM_SERVERS: {error:?}");
++        }
++        atoms
++    }
++
++    #[allow(clippy::too_many_arguments)]
++    fn client_message(
++        &mut self,
++        state: &mut ServerState,
++        backend: &mut dyn Backend,
++        atoms: &Atoms,
++        to: ResourceId,
++        message_type: AtomId,
++        format: u8,
++        data: [u8; 20],
++    ) {
++        let word = |i: usize| u32::from_ne_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]);
++        if message_type == atoms.xconnect && format == 32 && !self.conns.contains_key(&to) {
++            self.connect(state, atoms, ResourceId(word(0)));
++            return;
++        }
++        if message_type != atoms.protocol && message_type != atoms.moredata {
++            return;
++        }
++        let Some(conn) = self.conns.get_mut(&to) else {
++            return;
++        };
++        match format {
++            8 => conn.incoming.extend_from_slice(&data),
++            32 => {
++                // A message too long for the pieces, in a property of the
++                // connection's window.
++                let (len, property) = (word(0) as usize, AtomId(word(4)));
++                let bytes = state
++                    .resources
++                    .window(to)
++                    .and_then(|w| w.properties.get(&property))
++                    .map(|value| value.data.clone())
++                    .unwrap_or_default();
++                let _ = requests::delete_property(state, backend, to, property);
++                conn.incoming.extend_from_slice(&bytes[..len.min(bytes.len())]);
++            }
++            _ => return,
++        }
++        if message_type == atoms.protocol {
++            let message = std::mem::take(&mut conn.incoming);
++            self.message(state, backend, atoms, to, &message);
++        }
++    }
++
++    /// A client's `_XIM_XCONNECT`: a window of the bridge's for it, and the
++    /// transport's version, 0.1 (pieces only, any length).
++    fn connect(&mut self, state: &mut ServerState, atoms: &Atoms, client_window: ResourceId) {
++        let Some(window) = requests::create_requestor(state) else {
++            log::warn!("wayland: input method: no window left for a connection");
++            return;
++        };
++        requests::watch_properties(state, client_window, true);
++        self.conns.insert(
++            window,
++            Conn {
++                client_window,
++                big_endian: false,
++                incoming: Vec::new(),
++                ims: HashMap::new(),
++                next_ic: 1,
++            },
++        );
++        let mut data = [0u8; 20];
++        data[0..4].copy_from_slice(&window.0.to_ne_bytes());
++        data[4..8].copy_from_slice(&0u32.to_ne_bytes());
++        data[8..12].copy_from_slice(&1u32.to_ne_bytes());
++        if let Err(error) =
++            requests::send_client_message(state, client_window, atoms.xconnect, 32, data)
++        {
++            log::warn!("wayland: input method: answering a connection: {error:?}");
++            self.conns.remove(&window);
++            return;
++        }
++        log::debug!(
++            "wayland: input method: client window 0x{:x} connected on 0x{:x}",
++            client_window.0,
++            window.0
++        );
++    }
++
++    fn drop_conn(&mut self, state: &mut ServerState, backend: &mut dyn Backend, window: ResourceId) {
++        if let Some(conn) = self.conns.remove(&window) {
++            requests::watch_properties(state, conn.client_window, false);
++        }
++        if self.focus.is_some_and(|(w, ..)| w == window) {
++            self.focus = None;
++        }
++        requests::destroy_requestor(state, backend, window);
++    }
++
++    /// One message of a connection's.
++    fn message(
++        &mut self,
++        state: &mut ServerState,
++        backend: &mut dyn Backend,
++        atoms: &Atoms,
++        window: ResourceId,
++        bytes: &[u8],
++    ) {
++        if bytes.len() < 4 {
++            return;
++        }
++        let major = bytes[0];
++        let Some(conn) = self.conns.get_mut(&window) else {
++            return;
++        };
++        if major == CONNECT && bytes.len() > 4 {
++            conn.big_endian = bytes[4] == 0x42;
++        }
++        let big = conn.big_endian;
++        let length = usize::from(read16(big, &bytes[2..4])) * 4;
++        let Some(body) = bytes.get(4..4 + length) else {
++            log::debug!("wayland: input method: message {major} cut short");
++            return;
++        };
++        let mut r = Reader::new(body, big);
++        let reply: Option<(u8, Writer)> = match major {
++            CONNECT => {
++                let mut w = Writer::new(big);
++                w.u16(1);
++                w.u16(0);
++                Some((CONNECT_REPLY, w))
++            }
++            DISCONNECT => {
++                self.send(state, atoms, window, DISCONNECT_REPLY, &Writer::new(big));
++                self.drop_conn(state, backend, window);
++                return;
++            }
++            OPEN => {
++                let imid = self.next_im;
++                self.next_im = self.next_im.wrapping_add(1).max(1);
++                conn.ims.insert(imid, HashMap::new());
++                Some((OPEN_REPLY, open_reply(big, imid)))
++            }
++            CLOSE => {
++                let imid = r.u16();
++                conn.ims.remove(&imid);
++                if self.focus.is_some_and(|(w, im, _)| w == window && im == imid) {
++                    self.focus = None;
++                }
++                let mut w = Writer::new(big);
++                w.u16(imid);
++                w.u16(0);
++                Some((CLOSE_REPLY, w))
++            }
++            ENCODING_NEGOTIATION => {
++                let imid = r.u16();
++                let n = usize::from(r.u16());
++                let names = r.bytes(n);
++                // Xlib's converters are compound text's, whatever is chosen.
++                let mut index = -1i16;
++                let (mut at, mut i) = (0, 0i16);
++                while at < names.len() {
++                    let len = usize::from(names[at]);
++                    let name = names.get(at + 1..at + 1 + len).unwrap_or_default();
++                    if name == b"COMPOUND_TEXT" {
++                        index = i;
++                        break;
++                    }
++                    at += 1 + len;
++                    i += 1;
++                }
++                let mut w = Writer::new(big);
++                w.u16(imid);
++                w.u16(0); // by name
++                w.u16(index as u16);
++                w.u16(0);
++                Some((ENCODING_NEGOTIATION_REPLY, w))
++            }
++            QUERY_EXTENSION => {
++                let imid = r.u16();
++                let mut w = Writer::new(big);
++                w.u16(imid);
++                w.u16(0); // none
++                Some((QUERY_EXTENSION_REPLY, w))
++            }
++            SET_IM_VALUES => {
++                let imid = r.u16();
++                let mut w = Writer::new(big);
++                w.u16(imid);
++                w.u16(0);
++                Some((SET_IM_VALUES_REPLY, w))
++            }
++            GET_IM_VALUES => {
++                let imid = r.u16();
++                let n = usize::from(r.u16());
++                let mut values = Writer::new(big);
++                for _ in 0..n / 2 {
++                    if r.u16() == 0 {
++                        // queryInputStyle: XIMStyles.
++                        values.u16(0);
++                        values.u16(u16::try_from(4 + 4 * STYLES.len()).unwrap_or(0));
++                        values.u16(u16::try_from(STYLES.len()).unwrap_or(0));
++                        values.u16(0);
++                        for style in STYLES {
++                            values.u32(style);
++                        }
++                    }
++                }
++                let mut w = Writer::new(big);
++                w.u16(imid);
++                w.u16(u16::try_from(values.len()).unwrap_or(0));
++                w.append(&values);
++                Some((GET_IM_VALUES_REPLY, w))
++            }
++            CREATE_IC => {
++                let imid = r.u16();
++                let n = usize::from(r.u16());
++                let mut ic = Ic::default();
++                read_ic_attrs(&mut ic, r.bytes(n), big, true);
++                let icid = conn.next_ic;
++                conn.next_ic = conn.next_ic.wrapping_add(1).max(1);
++                conn.ims.entry(imid).or_default().insert(icid, ic);
++                let mut w = Writer::new(big);
++                w.u16(imid);
++                w.u16(icid);
++                self.send(state, atoms, window, CREATE_IC_REPLY, &w);
++                // No key events forwarded, none synchronous.
++                let mut mask = Writer::new(big);
++                mask.u16(imid);
++                mask.u16(icid);
++                mask.u32(0);
++                mask.u32(0);
++                Some((SET_EVENT_MASK, mask))
++            }
++            DESTROY_IC => {
++                let (imid, icid) = (r.u16(), r.u16());
++                if let Some(ics) = conn.ims.get_mut(&imid) {
++                    ics.remove(&icid);
++                }
++                if self.focus == Some((window, imid, icid)) {
++                    self.focus = None;
++                }
++                Some((DESTROY_IC_REPLY, ids(big, imid, icid)))
++            }
++            SET_IC_VALUES => {
++                let (imid, icid) = (r.u16(), r.u16());
++                let n = usize::from(r.u16());
++                r.u16();
++                let attrs = r.bytes(n);
++                if let Some(ic) = conn.ims.get_mut(&imid).and_then(|ics| ics.get_mut(&icid)) {
++                    read_ic_attrs(ic, attrs, big, false);
++                }
++                Some((SET_IC_VALUES_REPLY, ids(big, imid, icid)))
++            }
++            GET_IC_VALUES => {
++                let (imid, icid) = (r.u16(), r.u16());
++                let n = usize::from(r.u16());
++                let mut values = Writer::new(big);
++                if let Some(ic) = conn.ims.get(&imid).and_then(|ics| ics.get(&icid)) {
++                    for _ in 0..n / 2 {
++                        let id = r.u16();
++                        let value = match id {
++                            IC_INPUT_STYLE => Some(STYLES[0]),
++                            IC_CLIENT_WINDOW => Some(ic.client_window),
++                            IC_FOCUS_WINDOW => Some(ic.window()),
++                            IC_FILTER_EVENTS => Some(0),
++                            _ => None,
++                        };
++                        if let Some(value) = value {
++                            values.u16(id);
++                            values.u16(4);
++                            values.u32(value);
++                        }
++                    }
++                }
++                let mut w = Writer::new(big);
++                w.u16(imid);
++                w.u16(icid);
++                w.u16(u16::try_from(values.len()).unwrap_or(0));
++                w.u16(0);
++                w.append(&values);
++                Some((GET_IC_VALUES_REPLY, w))
++            }
++            SET_IC_FOCUS => {
++                let (imid, icid) = (r.u16(), r.u16());
++                self.focus = Some((window, imid, icid));
++                None
++            }
++            UNSET_IC_FOCUS => {
++                let (imid, icid) = (r.u16(), r.u16());
++                if self.focus == Some((window, imid, icid)) {
++                    self.focus = None;
++                }
++                None
++            }
++            FORWARD_EVENT => {
++                // None is asked for; one that comes goes back unfiltered.
++                let (imid, icid, flag, serial) = (r.u16(), r.u16(), r.u16(), r.u16());
++                let event = r.bytes(32).to_vec();
++                let mut w = Writer::new(big);
++                w.u16(imid);
++                w.u16(icid);
++                w.u16(0);
++                w.u16(serial);
++                w.bytes(&event);
++                self.send(state, atoms, window, FORWARD_EVENT, &w);
++                if flag & 1 != 0 {
++                    Some((SYNC_REPLY, ids(big, imid, icid)))
++                } else {
++                    None
++                }
++            }
++            SYNC => {
++                let (imid, icid) = (r.u16(), r.u16());
++                Some((SYNC_REPLY, ids(big, imid, icid)))
++            }
++            RESET_IC => {
++                let (imid, icid) = (r.u16(), r.u16());
++                let mut w = ids(big, imid, icid);
++                w.u16(0); // no preedit string
++                w.u16(0);
++                Some((RESET_IC_REPLY, w))
++            }
++            TRIGGER_NOTIFY => {
++                let (imid, icid) = (r.u16(), r.u16());
++                Some((TRIGGER_NOTIFY_REPLY, ids(big, imid, icid)))
++            }
++            ERROR => {
++                r.u16();
++                r.u16();
++                r.u16();
++                log::info!("wayland: input method: a client reports error {}", r.u16());
++                None
++            }
++            SYNC_REPLY => None,
++            other => {
++                log::debug!("wayland: input method: message {other} not handled");
++                None
++            }
++        };
++        if let Some((major, body)) = reply {
++            self.send(state, atoms, window, major, &body);
++        }
++    }
++
++    /// Send `body` as message `major` to the connection on `window`, in
++    /// 20-byte pieces.
++    fn send(
++        &self,
++        state: &mut ServerState,
++        atoms: &Atoms,
++        window: ResourceId,
++        major: u8,
++        body: &Writer,
++    ) {
++        let Some(conn) = self.conns.get(&window) else {
++            return;
++        };
++        let mut message = Vec::with_capacity(4 + body.len() + 3);
++        let padded = body.len().div_ceil(4) * 4;
++        message.push(major);
++        message.push(0);
++        let units = u16::try_from(padded / 4).unwrap_or(u16::MAX);
++        message.extend_from_slice(&if conn.big_endian {
++            units.to_be_bytes()
++        } else {
++            units.to_le_bytes()
++        });
++        message.extend_from_slice(&body.buf);
++        message.resize(4 + padded, 0);
++        let pieces = message.len().div_ceil(20);
++        for (i, piece) in message.chunks(20).enumerate() {
++            let mut data = [0u8; 20];
++            data[..piece.len()].copy_from_slice(piece);
++            let kind = if i + 1 == pieces {
++                atoms.protocol
++            } else {
++                atoms.moredata
++            };
++            if let Err(error) = requests::send_client_message(state, conn.client_window, kind, 8, data)
++            {
++                log::debug!("wayland: input method: sending message {major}: {error:?}");
++                return;
++            }
++        }
++    }
++
++    /// The strings typed since, to the focused context.
++    fn deliver(&mut self, state: &mut ServerState) {
++        if self.commits.is_empty() {
++            return;
++        }
++        let commits = std::mem::take(&mut self.commits);
++        let (Some(atoms), Some((window, imid, icid))) = (self.atoms, self.focus) else {
++            log::info!(
++                "wayland: input method: {} typed string(s) dropped: no input context has the focus",
++                commits.len()
++            );
++            return;
++        };
++        let Some(conn) = self.conns.get(&window) else {
++            return;
++        };
++        let big = conn.big_endian;
++        for text in commits {
++            let text = compound_text(&text);
++            let mut w = ids(big, imid, icid);
++            w.u16(LOOKUP_CHARS);
++            w.u16(u16::try_from(text.len()).unwrap_or(0));
++            w.bytes(&text);
++            self.send(state, &atoms, window, COMMIT, &w);
++        }
++    }
++
++    /// Enable the text input while a context has the focus, with its caret,
++    /// or disable it.
++    fn tell_compositor(
++        &mut self,
++        client: &Client,
++        state: &ServerState,
++        origins: &HashMap<SurfaceId, (i32, i32)>,
++    ) {
++        let surface = self.entered;
++        let ic = self.focus.and_then(|(window, imid, icid)| {
++            self.conns.get(&window)?.ims.get(&imid)?.get(&icid)
++        });
++        let want = surface.zip(ic).map(|(surface, ic)| {
++            let rect = ic.caret.and_then(|(x, y)| {
++                let (wx, wy) = root_origin(state, ResourceId(ic.window()))?;
++                let (ox, oy) = origins.get(&surface).copied()?;
++                let height = ic
++                    .line_space
++                    .and_then(|h| i32::try_from(h).ok())
++                    .filter(|&h| h > 0)
++                    .unwrap_or(CARET_HEIGHT);
++                Some([wx + i32::from(x) - ox, wy + i32::from(y) - oy, 2, height.min(256)])
++            });
++            (surface, rect)
++        });
++        if want == self.told {
++            return;
++        }
++        match want {
++            Some((surface, rect)) => {
++                if self.told.is_none_or(|(told, _)| told != surface) {
++                    self.text_input.enable();
++                }
++                if let Some([x, y, w, h]) = rect {
++                    self.text_input.set_cursor_rectangle(x, y, w, h);
++                }
++                self.text_input.commit();
++                log::debug!("wayland: input method: text input on, caret {rect:?}");
++            }
++            None => {
++                if self.told.is_some() && self.entered.is_some() {
++                    self.text_input.disable();
++                    self.text_input.commit();
++                    log::debug!("wayland: input method: text input off");
++                }
++            }
++        }
++        let _ = client;
++        self.told = want;
++    }
++}
++
++/// Answer a client's conversion of `@server=yserver`: `LOCALES`,
++/// `TRANSPORT` or `TARGETS`, else none.
++fn answer_conversion(
++    state: &mut ServerState,
++    backend: &mut dyn Backend,
++    atoms: &Atoms,
++    time: u32,
++    requestor: ResourceId,
++    target: AtomId,
++    property: AtomId,
++) {
++    let answer: Option<(AtomId, u8, Vec<u8>)> = if target == atoms.locales {
++        Some((atoms.locales, 8, format!("@locale={LANGUAGES}").into_bytes()))
++    } else if target == atoms.transport {
++        Some((atoms.transport, 8, b"@transport=X/".to_vec()))
++    } else if target == atoms.targets {
++        let list = [atoms.targets, atoms.locales, atoms.transport];
++        Some((atoms.atom, 32, list.iter().flat_map(|a| a.0.to_ne_bytes()).collect()))
++    } else {
++        None
++    };
++    let property = match answer {
++        Some((r#type, format, data)) => {
++            match requests::change_property(state, backend, requestor, [property, r#type], format, data)
++            {
++                Ok(()) => property,
++                Err(_) => AtomId(0),
++            }
++        }
++        None => AtomId(0),
++    };
++    let _ = requests::send_selection_notify(state, time, requestor, [atoms.server, target, property]);
++}
++
++/// The input context's attributes in `bytes`: a list of `XICATTRIBUTE`s,
++/// nested ones in theirs. The spot given when the context is made is the
++/// client's default, not a caret.
++fn read_ic_attrs(ic: &mut Ic, bytes: &[u8], big: bool, creating: bool) {
++    let mut r = Reader::new(bytes, big);
++    while r.left() >= 4 {
++        let id = r.u16();
++        let len = usize::from(r.u16());
++        let value = r.bytes(len);
++        r.skip((4 - len % 4) % 4);
++        let mut v = Reader::new(value, big);
++        match id {
++            IC_CLIENT_WINDOW if len >= 4 => ic.client_window = v.u32(),
++            IC_FOCUS_WINDOW if len >= 4 => ic.focus_window = v.u32(),
++            IC_PREEDIT | IC_STATUS => read_ic_attrs(ic, value, big, creating),
++            IC_SPOT if len >= 4 && !creating => {
++                let x = v.u16() as i16;
++                let y = v.u16() as i16;
++                ic.caret = Some((x, y));
++            }
++            IC_LINE_SPACE if len >= 4 => ic.line_space = Some(v.u32()),
++            _ => {}
++        }
++    }
++}
++
++/// `XIM_OPEN_REPLY`: the method's id and both attribute lists.
++fn open_reply(big: bool, imid: u16) -> Writer {
++    let list = |attrs: &[(&str, u16)]| {
++        let mut w = Writer::new(big);
++        for (id, (name, kind)) in attrs.iter().enumerate() {
++            w.u16(u16::try_from(id).unwrap_or(0));
++            w.u16(*kind);
++            w.u16(u16::try_from(name.len()).unwrap_or(0));
++            w.bytes(name.as_bytes());
++            w.zeros((4 - (2 + name.len()) % 4) % 4);
++        }
++        w
++    };
++    let im = list(&IM_ATTRS);
++    let ic = list(&IC_ATTRS);
++    let mut w = Writer::new(big);
++    w.u16(imid);
++    w.u16(u16::try_from(im.len()).unwrap_or(0));
++    w.append(&im);
++    w.u16(u16::try_from(ic.len()).unwrap_or(0));
++    w.u16(0);
++    w.append(&ic);
++    w
++}
++
++fn ids(big: bool, imid: u16, icid: u16) -> Writer {
++    let mut w = Writer::new(big);
++    w.u16(imid);
++    w.u16(icid);
++    w
++}
++
++/// `text` as compound text: ASCII as it is, anything else in a UTF-8
++/// segment (`ESC % G` … `ESC % @`).
++fn compound_text(text: &str) -> Vec<u8> {
++    if text.is_ascii() {
++        return text.as_bytes().to_vec();
++    }
++    let mut out = Vec::with_capacity(text.len() + 6);
++    out.extend_from_slice(b"\x1b%G");
++    out.extend_from_slice(text.as_bytes());
++    out.extend_from_slice(b"\x1b%@");
++    out
++}
++
++/// Where `window`'s inside is on the root.
++fn root_origin(state: &ServerState, window: ResourceId) -> Option<(i32, i32)> {
++    let (mut x, mut y) = (0i32, 0i32);
++    let mut at = window;
++    for _ in 0..64 {
++        if at == ROOT_WINDOW {
++            return Some((x, y));
++        }
++        let w = state.resources.window(at)?;
++        x += i32::from(w.x) + i32::from(w.border_width);
++        y += i32::from(w.y) + i32::from(w.border_width);
++        at = w.parent;
++    }
++    None
++}
++
++fn read16(big: bool, bytes: &[u8]) -> u16 {
++    let b = [bytes[0], bytes[1]];
++    if big {
++        u16::from_be_bytes(b)
++    } else {
++        u16::from_le_bytes(b)
++    }
++}
++
++/// A message's fields, in the client's byte order; reads past the end give
++/// zeros.
++struct Reader<'a> {
++    data: &'a [u8],
++    at: usize,
++    big: bool,
++}
++
++impl<'a> Reader<'a> {
++    fn new(data: &'a [u8], big: bool) -> Self {
++        Self { data, at: 0, big }
++    }
++
++    fn left(&self) -> usize {
++        self.data.len().saturating_sub(self.at)
++    }
++
++    fn bytes(&mut self, n: usize) -> &'a [u8] {
++        let end = (self.at + n).min(self.data.len());
++        let start = self.at.min(end);
++        self.at += n;
++        &self.data[start..end]
++    }
++
++    fn skip(&mut self, n: usize) {
++        self.at += n;
++    }
++
++    fn u16(&mut self) -> u16 {
++        let b = self.bytes(2);
++        if b.len() < 2 {
++            return 0;
++        }
++        read16(self.big, b)
++    }
++
++    fn u32(&mut self) -> u32 {
++        let b = self.bytes(4);
++        if b.len() < 4 {
++            return 0;
++        }
++        let b = [b[0], b[1], b[2], b[3]];
++        if self.big {
++            u32::from_be_bytes(b)
++        } else {
++            u32::from_le_bytes(b)
++        }
++    }
++}
++
++/// A message's body, in the client's byte order.
++struct Writer {
++    buf: Vec<u8>,
++    big: bool,
++}
++
++impl Writer {
++    fn new(big: bool) -> Self {
++        Self {
++            buf: Vec::new(),
++            big,
++        }
++    }
++
++    fn len(&self) -> usize {
++        self.buf.len()
++    }
++
++    fn u16(&mut self, value: u16) {
++        let b = if self.big {
++            value.to_be_bytes()
++        } else {
++            value.to_le_bytes()
++        };
++        self.buf.extend_from_slice(&b);
++    }
++
++    fn u32(&mut self, value: u32) {
++        let b = if self.big {
++            value.to_be_bytes()
++        } else {
++            value.to_le_bytes()
++        };
++        self.buf.extend_from_slice(&b);
++    }
++
++    fn bytes(&mut self, bytes: &[u8]) {
++        self.buf.extend_from_slice(bytes);
++        self.zeros((4 - bytes.len() % 4) % 4);
++    }
++
++    fn zeros(&mut self, n: usize) {
++        self.buf.resize(self.buf.len() + n, 0);
++    }
++
++    fn append(&mut self, other: &Writer) {
++        self.buf.extend_from_slice(&other.buf);
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn ascii_is_compound_text_as_it_is_and_the_rest_a_utf8_segment() {
++        assert_eq!(compound_text("abc"), b"abc");
++        assert_eq!(compound_text("é"), b"\x1b%G\xc3\xa9\x1b%@");
++    }
++
++    #[test]
++    fn the_open_reply_lists_each_attribute_padded_to_four() {
++        let w = open_reply(false, 7);
++        assert_eq!(&w.buf[0..2], &7u16.to_le_bytes());
++        let im_len = usize::from(u16::from_le_bytes([w.buf[2], w.buf[3]]));
++        // "queryInputStyle": 6 + 15 + Pad(17) = 24.
++        assert_eq!(im_len, 24);
++        assert_eq!(&w.buf[4 + 6..4 + 6 + 15], b"queryInputStyle");
++        assert_eq!(w.buf.len() % 4, 0);
++    }
++
++    #[test]
++    fn a_spot_counts_as_a_caret_only_after_the_context_is_made() {
++        // preeditAttributes { spotLocation (3, 4) }.
++        let mut nested = Writer::new(false);
++        nested.u16(IC_SPOT);
++        nested.u16(4);
++        nested.u16(3);
++        nested.u16(4);
++        let mut attrs = Writer::new(false);
++        attrs.u16(IC_PREEDIT);
++        attrs.u16(u16::try_from(nested.len()).unwrap());
++        attrs.append(&nested);
++        let mut ic = Ic::default();
++        read_ic_attrs(&mut ic, &attrs.buf, false, true);
++        assert_eq!(ic.caret, None);
++        read_ic_attrs(&mut ic, &attrs.buf, false, false);
++        assert_eq!(ic.caret, Some((3, 4)));
++    }
++}
