@@ -127,18 +127,19 @@ index 3d9f90793854a846b1733cc43f39de106f44e2cc..95b34fdd306f1c78fd30c7d7e746574a
                      selection,
                      owner,
 diff --git a/crates/yserver/src/wayland/mod.rs b/crates/yserver/src/wayland/mod.rs
-index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2baaa9c24 100644
+index abe63ae1d6ab619bc346963a2df7518539bca370..a2e0db1da999d97d47ea61cb9f0bf3e114b7ba94 100644
 --- a/crates/yserver/src/wayland/mod.rs
 +++ b/crates/yserver/src/wayland/mod.rs
-@@ -75,6 +75,7 @@ use crate::{
+@@ -75,6 +75,8 @@ use crate::{
  mod client;
  mod clipboard;
  mod input;
 +mod xim;
++mod xim_wire;
  
  use client::{Client, Event, Placement, Rect, SurfaceId, ToplevelOptions};
  
-@@ -129,6 +130,8 @@ pub(crate) struct WaylandHost {
+@@ -129,6 +131,8 @@ pub(crate) struct WaylandHost {
      order: Vec<ToplevelId>,
      seat: input::Seat,
      clipboard: Option<clipboard::Clipboard>,
@@ -147,7 +148,7 @@ index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2
      /// What the compositor said, waiting for the core.
      work: HostWork,
      next_serial: u64,
-@@ -153,6 +156,7 @@ impl WaylandHost {
+@@ -153,6 +157,7 @@ impl WaylandHost {
          if clipboard.is_none() {
              log::warn!("wayland: the compositor has no ext_data_control_v1; no clipboard");
          }
@@ -155,7 +156,7 @@ index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2
          let mut seat = input::Seat::default();
          seat.bind(&client);
          let mut host = Self {
-@@ -161,6 +165,7 @@ impl WaylandHost {
+@@ -161,6 +166,7 @@ impl WaylandHost {
              order: Vec::new(),
              seat,
              clipboard,
@@ -163,7 +164,7 @@ index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2
              work: HostWork::default(),
              next_serial: 1,
              screen_said: None,
-@@ -274,6 +279,11 @@ impl WaylandHost {
+@@ -274,6 +280,11 @@ impl WaylandHost {
                      clipboard.event(event);
                  }
              }
@@ -175,7 +176,7 @@ index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2
              other => log::debug!("wayland: {other:?}"),
          }
      }
-@@ -899,8 +909,19 @@ impl DisplayHost for WaylandHost {
+@@ -899,8 +910,19 @@ impl DisplayHost for WaylandHost {
                  self.work.frame(FrameEvent::Ready { id });
              }
          }
@@ -196,7 +197,7 @@ index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2
          }
      }
  
-@@ -1547,6 +1568,7 @@ mod tests {
+@@ -1547,6 +1569,7 @@ mod tests {
              order: ids.to_vec(),
              seat: input::Seat::default(),
              clipboard: None,
@@ -204,7 +205,7 @@ index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2
              work: HostWork::default(),
              next_serial: 1,
              screen_said: None,
-@@ -1632,6 +1654,7 @@ mod tests {
+@@ -1632,6 +1655,7 @@ mod tests {
              order: Vec::new(),
              seat: input::Seat::default(),
              clipboard: None,
@@ -214,10 +215,10 @@ index abe63ae1d6ab619bc346963a2df7518539bca370..ad5256edc03667cd0e0ccc4123e1a8d2
              screen_said: None,
 diff --git a/crates/yserver/src/wayland/xim.rs b/crates/yserver/src/wayland/xim.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dcd30c9257
+index 0000000000000000000000000000000000000000..a71b606f1d56deb10f4c8c377157c56f35d1a97f
 --- /dev/null
 +++ b/crates/yserver/src/wayland/xim.rs
-@@ -0,0 +1,1132 @@
+@@ -0,0 +1,812 @@
 +//! Typing into X programs from the compositor's text input
 +//! (`zwp_text_input_v3`; in Bannerlator, Android's keyboard): an input
 +//! method server of the server's own, speaking XIM (the X Input Method
@@ -259,88 +260,11 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +use yserver_protocol::x11::{AtomId, ResourceId};
 +
 +use super::client::{Client, SurfaceId, TextInputEvent};
++#[allow(clippy::wildcard_imports)]
++use super::xim_wire::*;
 +
 +/// The selection the server owns, `@server=` and its name.
 +const SERVER: &str = "@server=yserver";
-+
-+// The protocol's opcodes (`XimProto.h`).
-+const CONNECT: u8 = 1;
-+const CONNECT_REPLY: u8 = 2;
-+const DISCONNECT: u8 = 3;
-+const DISCONNECT_REPLY: u8 = 4;
-+const ERROR: u8 = 20;
-+const OPEN: u8 = 30;
-+const OPEN_REPLY: u8 = 31;
-+const CLOSE: u8 = 32;
-+const CLOSE_REPLY: u8 = 33;
-+const TRIGGER_NOTIFY: u8 = 35;
-+const TRIGGER_NOTIFY_REPLY: u8 = 36;
-+const SET_EVENT_MASK: u8 = 37;
-+const ENCODING_NEGOTIATION: u8 = 38;
-+const ENCODING_NEGOTIATION_REPLY: u8 = 39;
-+const QUERY_EXTENSION: u8 = 40;
-+const QUERY_EXTENSION_REPLY: u8 = 41;
-+const SET_IM_VALUES: u8 = 42;
-+const SET_IM_VALUES_REPLY: u8 = 43;
-+const GET_IM_VALUES: u8 = 44;
-+const GET_IM_VALUES_REPLY: u8 = 45;
-+const CREATE_IC: u8 = 50;
-+const CREATE_IC_REPLY: u8 = 51;
-+const DESTROY_IC: u8 = 52;
-+const DESTROY_IC_REPLY: u8 = 53;
-+const SET_IC_VALUES: u8 = 54;
-+const SET_IC_VALUES_REPLY: u8 = 55;
-+const GET_IC_VALUES: u8 = 56;
-+const GET_IC_VALUES_REPLY: u8 = 57;
-+const SET_IC_FOCUS: u8 = 58;
-+const UNSET_IC_FOCUS: u8 = 59;
-+const FORWARD_EVENT: u8 = 60;
-+const SYNC: u8 = 61;
-+const SYNC_REPLY: u8 = 62;
-+const COMMIT: u8 = 63;
-+const RESET_IC: u8 = 64;
-+const RESET_IC_REPLY: u8 = 65;
-+
-+/// `XimLookupChars`: an `XIM_COMMIT` carrying a string.
-+const LOOKUP_CHARS: u16 = 0x0002;
-+
-+/// The styles offered: `XIMPreeditPosition | XIMStatusNothing` (the one a
-+/// client asking for callbacks falls back to, as the smallest) and
-+/// `XIMPreeditNothing | XIMStatusNothing`.
-+const STYLES: [u32; 2] = [0x0404, 0x0408];
-+
-+/// The input method's attribute: its id is its index.
-+const IM_ATTRS: [(&str, u16); 1] = [("queryInputStyle", 10)];
-+
-+/// The input context's attributes, as an input method server's library
-+/// offers them (xcb-imdkit's list): name and `XimType`; the id is the index.
-+const IC_ATTRS: [(&str, u16); 17] = [
-+    ("inputStyle", 3),
-+    ("clientWindow", 5),
-+    ("focusWindow", 5),
-+    ("filterEvents", 3),
-+    ("preeditAttributes", 0x7fff),
-+    ("statusAttributes", 0x7fff),
-+    ("fontSet", 13),
-+    ("area", 11),
-+    ("areaNeeded", 11),
-+    ("colorMap", 3),
-+    ("stdColorMap", 3),
-+    ("foreground", 3),
-+    ("background", 3),
-+    ("backgroundPixmap", 3),
-+    ("spotLocation", 12),
-+    ("lineSpace", 3),
-+    ("separatorofNestedList", 0),
-+];
-+const IC_INPUT_STYLE: u16 = 0;
-+const IC_CLIENT_WINDOW: u16 = 1;
-+const IC_FOCUS_WINDOW: u16 = 2;
-+const IC_FILTER_EVENTS: u16 = 3;
-+const IC_PREEDIT: u16 = 4;
-+const IC_STATUS: u16 = 5;
-+const IC_SPOT: u16 = 14;
-+const IC_LINE_SPACE: u16 = 15;
 +
 +/// The languages `LOCALES` names: a client's locale matches by its
 +/// language alone (`_XimCheckLocaleName` tries `ll_TT.codeset`, `ll.codeset`,
@@ -381,28 +305,6 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +            xconnect: atom("_XIM_XCONNECT"),
 +            protocol: atom("_XIM_PROTOCOL"),
 +            moredata: atom("_XIM_MOREDATA"),
-+        }
-+    }
-+}
-+
-+/// An input context.
-+#[derive(Debug, Default)]
-+struct Ic {
-+    client_window: u32,
-+    focus_window: u32,
-+    /// Where the client last put its caret (`XNSpotLocation` set after the
-+    /// context was made), on the focus window.
-+    caret: Option<(i16, i16)>,
-+    line_space: Option<u32>,
-+}
-+
-+impl Ic {
-+    /// The window the caret is on: the focus window, else the client's.
-+    fn window(&self) -> u32 {
-+        if self.focus_window != 0 {
-+            self.focus_window
-+        } else {
-+            self.client_window
 +        }
 +    }
 +}
@@ -1114,10 +1016,137 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +    let _ = requests::send_selection_notify(state, time, requestor, [atoms.server, target, property]);
 +}
 +
++/// Where `window`'s inside is on the root.
++fn root_origin(state: &ServerState, window: ResourceId) -> Option<(i32, i32)> {
++    let (mut x, mut y) = (0i32, 0i32);
++    let mut at = window;
++    for _ in 0..64 {
++        if at == ROOT_WINDOW {
++            return Some((x, y));
++        }
++        let w = state.resources.window(at)?;
++        x += i32::from(w.x) + i32::from(w.border_width);
++        y += i32::from(w.y) + i32::from(w.border_width);
++        at = w.parent;
++    }
++    None
++}
+diff --git a/crates/yserver/src/wayland/xim_wire.rs b/crates/yserver/src/wayland/xim_wire.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..663b908e97cbfa2692331921a7c8b89bafdbc302
+--- /dev/null
++++ b/crates/yserver/src/wayland/xim_wire.rs
+@@ -0,0 +1,409 @@
++//! The XIM protocol's wire, for [`super::xim`]: message fields in the
++//! client's byte order, the attribute lists the server offers, and the
++//! input context's attributes as a client sends them (`XimProto.h`, the
++//! XIM protocol specification). No server state: tested on its own.
++
++// The protocol's opcodes (`XimProto.h`).
++pub(super) const CONNECT: u8 = 1;
++pub(super) const CONNECT_REPLY: u8 = 2;
++pub(super) const DISCONNECT: u8 = 3;
++pub(super) const DISCONNECT_REPLY: u8 = 4;
++pub(super) const ERROR: u8 = 20;
++pub(super) const OPEN: u8 = 30;
++pub(super) const OPEN_REPLY: u8 = 31;
++pub(super) const CLOSE: u8 = 32;
++pub(super) const CLOSE_REPLY: u8 = 33;
++pub(super) const TRIGGER_NOTIFY: u8 = 35;
++pub(super) const TRIGGER_NOTIFY_REPLY: u8 = 36;
++pub(super) const SET_EVENT_MASK: u8 = 37;
++pub(super) const ENCODING_NEGOTIATION: u8 = 38;
++pub(super) const ENCODING_NEGOTIATION_REPLY: u8 = 39;
++pub(super) const QUERY_EXTENSION: u8 = 40;
++pub(super) const QUERY_EXTENSION_REPLY: u8 = 41;
++pub(super) const SET_IM_VALUES: u8 = 42;
++pub(super) const SET_IM_VALUES_REPLY: u8 = 43;
++pub(super) const GET_IM_VALUES: u8 = 44;
++pub(super) const GET_IM_VALUES_REPLY: u8 = 45;
++pub(super) const CREATE_IC: u8 = 50;
++pub(super) const CREATE_IC_REPLY: u8 = 51;
++pub(super) const DESTROY_IC: u8 = 52;
++pub(super) const DESTROY_IC_REPLY: u8 = 53;
++pub(super) const SET_IC_VALUES: u8 = 54;
++pub(super) const SET_IC_VALUES_REPLY: u8 = 55;
++pub(super) const GET_IC_VALUES: u8 = 56;
++pub(super) const GET_IC_VALUES_REPLY: u8 = 57;
++pub(super) const SET_IC_FOCUS: u8 = 58;
++pub(super) const UNSET_IC_FOCUS: u8 = 59;
++pub(super) const FORWARD_EVENT: u8 = 60;
++pub(super) const SYNC: u8 = 61;
++pub(super) const SYNC_REPLY: u8 = 62;
++pub(super) const COMMIT: u8 = 63;
++pub(super) const RESET_IC: u8 = 64;
++pub(super) const RESET_IC_REPLY: u8 = 65;
++
++/// `XimLookupChars`: an `XIM_COMMIT` carrying a string.
++pub(super) const LOOKUP_CHARS: u16 = 0x0002;
++
++/// The styles offered: `XIMPreeditPosition | XIMStatusNothing` (the one a
++/// client asking for callbacks falls back to, as the smallest) and
++/// `XIMPreeditNothing | XIMStatusNothing`.
++pub(super) const STYLES: [u32; 2] = [0x0404, 0x0408];
++
++/// The input method's attribute: its id is its index.
++pub(super) const IM_ATTRS: [(&str, u16); 1] = [("queryInputStyle", 10)];
++
++/// The input context's attributes, as an input method server's library
++/// offers them (xcb-imdkit's list): name and `XimType`; the id is the index.
++pub(super) const IC_ATTRS: [(&str, u16); 17] = [
++    ("inputStyle", 3),
++    ("clientWindow", 5),
++    ("focusWindow", 5),
++    ("filterEvents", 3),
++    ("preeditAttributes", 0x7fff),
++    ("statusAttributes", 0x7fff),
++    ("fontSet", 13),
++    ("area", 11),
++    ("areaNeeded", 11),
++    ("colorMap", 3),
++    ("stdColorMap", 3),
++    ("foreground", 3),
++    ("background", 3),
++    ("backgroundPixmap", 3),
++    ("spotLocation", 12),
++    ("lineSpace", 3),
++    ("separatorofNestedList", 0),
++];
++pub(super) const IC_INPUT_STYLE: u16 = 0;
++pub(super) const IC_CLIENT_WINDOW: u16 = 1;
++pub(super) const IC_FOCUS_WINDOW: u16 = 2;
++pub(super) const IC_FILTER_EVENTS: u16 = 3;
++pub(super) const IC_PREEDIT: u16 = 4;
++pub(super) const IC_STATUS: u16 = 5;
++pub(super) const IC_SPOT: u16 = 14;
++pub(super) const IC_LINE_SPACE: u16 = 15;
++
++/// An input context.
++#[derive(Debug, Default)]
++pub(super) struct Ic {
++    pub(super) client_window: u32,
++    pub(super) focus_window: u32,
++    /// Where the client last put its caret (`XNSpotLocation` set after the
++    /// context was made), on the focus window.
++    pub(super) caret: Option<(i16, i16)>,
++    pub(super) line_space: Option<u32>,
++}
++
++impl Ic {
++    /// The window the caret is on: the focus window, else the client's.
++    pub(super) fn window(&self) -> u32 {
++        if self.focus_window != 0 {
++            self.focus_window
++        } else {
++            self.client_window
++        }
++    }
++}
++
 +/// The input context's attributes in `bytes`: a list of `XICATTRIBUTE`s,
 +/// nested ones in theirs. The spot given when the context is made is the
 +/// client's default, not a caret.
-+fn read_ic_attrs(ic: &mut Ic, bytes: &[u8], big: bool, creating: bool) {
++pub(super) fn read_ic_attrs(ic: &mut Ic, bytes: &[u8], big: bool, creating: bool) {
 +    let mut r = Reader::new(bytes, big);
 +    while r.left() >= 4 {
 +        let id = r.u16();
@@ -1141,14 +1170,14 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +}
 +
 +/// `XIM_OPEN_REPLY`: the method's id and both attribute lists.
-+fn open_reply(big: bool, imid: u16) -> Writer {
++pub(super) fn open_reply(big: bool, imid: u16) -> Writer {
 +    let list = |attrs: &[(&str, u16)]| {
 +        let mut w = Writer::new(big);
 +        for (id, (name, kind)) in attrs.iter().enumerate() {
 +            w.u16(u16::try_from(id).unwrap_or(0));
 +            w.u16(*kind);
 +            w.u16(u16::try_from(name.len()).unwrap_or(0));
-+            w.bytes(name.as_bytes());
++            w.raw(name.as_bytes());
 +            w.zeros((4 - (2 + name.len()) % 4) % 4);
 +        }
 +        w
@@ -1165,7 +1194,7 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +    w
 +}
 +
-+fn ids(big: bool, imid: u16, icid: u16) -> Writer {
++pub(super) fn ids(big: bool, imid: u16, icid: u16) -> Writer {
 +    let mut w = Writer::new(big);
 +    w.u16(imid);
 +    w.u16(icid);
@@ -1174,7 +1203,7 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +
 +/// `text` as compound text: ASCII as it is, anything else in a UTF-8
 +/// segment (`ESC % G` … `ESC % @`).
-+fn compound_text(text: &str) -> Vec<u8> {
++pub(super) fn compound_text(text: &str) -> Vec<u8> {
 +    if text.is_ascii() {
 +        return text.as_bytes().to_vec();
 +    }
@@ -1185,23 +1214,7 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +    out
 +}
 +
-+/// Where `window`'s inside is on the root.
-+fn root_origin(state: &ServerState, window: ResourceId) -> Option<(i32, i32)> {
-+    let (mut x, mut y) = (0i32, 0i32);
-+    let mut at = window;
-+    for _ in 0..64 {
-+        if at == ROOT_WINDOW {
-+            return Some((x, y));
-+        }
-+        let w = state.resources.window(at)?;
-+        x += i32::from(w.x) + i32::from(w.border_width);
-+        y += i32::from(w.y) + i32::from(w.border_width);
-+        at = w.parent;
-+    }
-+    None
-+}
-+
-+fn read16(big: bool, bytes: &[u8]) -> u16 {
++pub(super) fn read16(big: bool, bytes: &[u8]) -> u16 {
 +    let b = [bytes[0], bytes[1]];
 +    if big {
 +        u16::from_be_bytes(b)
@@ -1212,33 +1225,33 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +
 +/// A message's fields, in the client's byte order; reads past the end give
 +/// zeros.
-+struct Reader<'a> {
++pub(super) struct Reader<'a> {
 +    data: &'a [u8],
 +    at: usize,
 +    big: bool,
 +}
 +
 +impl<'a> Reader<'a> {
-+    fn new(data: &'a [u8], big: bool) -> Self {
++    pub(super) fn new(data: &'a [u8], big: bool) -> Self {
 +        Self { data, at: 0, big }
 +    }
 +
-+    fn left(&self) -> usize {
++    pub(super) fn left(&self) -> usize {
 +        self.data.len().saturating_sub(self.at)
 +    }
 +
-+    fn bytes(&mut self, n: usize) -> &'a [u8] {
++    pub(super) fn bytes(&mut self, n: usize) -> &'a [u8] {
 +        let end = (self.at + n).min(self.data.len());
 +        let start = self.at.min(end);
 +        self.at += n;
 +        &self.data[start..end]
 +    }
 +
-+    fn skip(&mut self, n: usize) {
++    pub(super) fn skip(&mut self, n: usize) {
 +        self.at += n;
 +    }
 +
-+    fn u16(&mut self) -> u16 {
++    pub(super) fn u16(&mut self) -> u16 {
 +        let b = self.bytes(2);
 +        if b.len() < 2 {
 +            return 0;
@@ -1246,7 +1259,7 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +        read16(self.big, b)
 +    }
 +
-+    fn u32(&mut self) -> u32 {
++    pub(super) fn u32(&mut self) -> u32 {
 +        let b = self.bytes(4);
 +        if b.len() < 4 {
 +            return 0;
@@ -1261,24 +1274,24 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +}
 +
 +/// A message's body, in the client's byte order.
-+struct Writer {
-+    buf: Vec<u8>,
++pub(super) struct Writer {
++    pub(super) buf: Vec<u8>,
 +    big: bool,
 +}
 +
 +impl Writer {
-+    fn new(big: bool) -> Self {
++    pub(super) fn new(big: bool) -> Self {
 +        Self {
 +            buf: Vec::new(),
 +            big,
 +        }
 +    }
 +
-+    fn len(&self) -> usize {
++    pub(super) fn len(&self) -> usize {
 +        self.buf.len()
 +    }
 +
-+    fn u16(&mut self, value: u16) {
++    pub(super) fn u16(&mut self, value: u16) {
 +        let b = if self.big {
 +            value.to_be_bytes()
 +        } else {
@@ -1287,7 +1300,7 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +        self.buf.extend_from_slice(&b);
 +    }
 +
-+    fn u32(&mut self, value: u32) {
++    pub(super) fn u32(&mut self, value: u32) {
 +        let b = if self.big {
 +            value.to_be_bytes()
 +        } else {
@@ -1296,16 +1309,21 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +        self.buf.extend_from_slice(&b);
 +    }
 +
-+    fn bytes(&mut self, bytes: &[u8]) {
++    pub(super) fn bytes(&mut self, bytes: &[u8]) {
 +        self.buf.extend_from_slice(bytes);
 +        self.zeros((4 - bytes.len() % 4) % 4);
 +    }
 +
-+    fn zeros(&mut self, n: usize) {
++    /// `bytes` as they are, unpadded.
++    pub(super) fn raw(&mut self, bytes: &[u8]) {
++        self.buf.extend_from_slice(bytes);
++    }
++
++    pub(super) fn zeros(&mut self, n: usize) {
 +        self.buf.resize(self.buf.len() + n, 0);
 +    }
 +
-+    fn append(&mut self, other: &Writer) {
++    pub(super) fn append(&mut self, other: &Writer) {
 +        self.buf.extend_from_slice(&other.buf);
 +    }
 +}
@@ -1329,6 +1347,84 @@ index 0000000000000000000000000000000000000000..12775a958648ee767821cb12009142dc
 +        assert_eq!(im_len, 24);
 +        assert_eq!(&w.buf[4 + 6..4 + 6 + 15], b"queryInputStyle");
 +        assert_eq!(w.buf.len() % 4, 0);
++    }
++
++    /// `_XimCountNumberOfAttr` (`imRmAttr.c`): the names of a list of
++    /// `total` bytes, or `None` where Xlib gives up.
++    fn xlib_attr_names(total: usize, list: &[u8]) -> Option<Vec<String>> {
++        let mut names = Vec::new();
++        let (mut total, mut at) = (total, 0usize);
++        while total > 6 {
++            let len = usize::from(u16::from_le_bytes([list[at + 4], list[at + 5]]));
++            if len > total - 6 {
++                return None;
++            }
++            let entry = 6 + len + (4 - (len + 2) % 4) % 4;
++            if entry > total {
++                return None;
++            }
++            names.push(String::from_utf8(list[at + 6..at + 6 + len].to_vec()).ok()?);
++            total -= entry;
++            at += entry;
++        }
++        Some(names)
++    }
++
++    #[test]
++    fn xlib_reads_both_attribute_lists_of_the_open_reply() {
++        // `_XimGetAttributeID`, on the reply after its imid.
++        let w = open_reply(false, 1);
++        let body = &w.buf[2..];
++        let remain = body.len();
++        let im_len = usize::from(u16::from_le_bytes([body[0], body[1]]));
++        assert!(im_len <= remain - 2);
++        let im = xlib_attr_names(im_len, &body[2..]).expect("IM list");
++        assert_eq!(im, ["queryInputStyle"]);
++        let rest = &body[2 + im_len..];
++        let remain = remain - 2 - im_len;
++        let ic_len = usize::from(u16::from_le_bytes([rest[0], rest[1]]));
++        assert!(remain >= 4 && ic_len <= remain - 4);
++        let ic = xlib_attr_names(ic_len, &rest[4..]).expect("IC list");
++        let want: Vec<&str> = IC_ATTRS.iter().map(|(name, _)| *name).collect();
++        assert_eq!(ic, want);
++        assert_eq!(ic_len, rest.len() - 4, "nothing after the IC list");
++        assert_eq!(w.buf.len() % 4, 0);
++    }
++
++    #[test]
++    fn bytes_pad_to_four_and_raw_does_not() {
++        let mut w = Writer::new(false);
++        w.bytes(b"abcde");
++        assert_eq!(w.len(), 8);
++        let mut w = Writer::new(false);
++        w.raw(b"abcde");
++        assert_eq!(w.len(), 5);
++    }
++
++    #[test]
++    fn a_big_endian_client_gets_big_endian_fields() {
++        let mut w = Writer::new(true);
++        w.u16(0x0102);
++        w.u32(0x0304_0506);
++        assert_eq!(w.buf, [1, 2, 3, 4, 5, 6]);
++        let mut r = Reader::new(&w.buf, true);
++        assert_eq!(r.u16(), 0x0102);
++        assert_eq!(r.u32(), 0x0304_0506);
++        assert_eq!(r.u16(), 0, "past the end reads zero");
++    }
++
++    #[test]
++    fn a_contexts_windows_and_line_space_are_read() {
++        let mut attrs = Writer::new(false);
++        for (id, value) in [(IC_CLIENT_WINDOW, 0x20_0001u32), (IC_FOCUS_WINDOW, 0x20_0002), (IC_LINE_SPACE, 18)] {
++            attrs.u16(id);
++            attrs.u16(4);
++            attrs.u32(value);
++        }
++        let mut ic = Ic::default();
++        read_ic_attrs(&mut ic, &attrs.buf, false, true);
++        assert_eq!((ic.client_window, ic.focus_window, ic.line_space), (0x20_0001, 0x20_0002, Some(18)));
++        assert_eq!(ic.window(), 0x20_0002);
 +    }
 +
 +    #[test]
